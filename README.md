@@ -2,6 +2,8 @@
 
 An AI voice agent that makes phone calls for you, and a small dashboard to launch them and read the results.
 
+The story behind it: [blog post](https://nicolas-dorriere.fr/blog/phone-agent-elevenlabs.html).
+
 ## Install
 
 Open [Claude Code](https://claude.com/claude-code) and type:
