@@ -1,4 +1,4 @@
-/* Dashboard – Voice agent. Plain, minimalist. Spacing: 4 / 8 / 16 / 24 / 32 px. */
+/* Dashboard – Phone agent. Plain, minimalist. Spacing: 4 / 8 / 16 / 24 / 32 px. */
 :root { --bg:#fafaf8; --ink:#1c1c1a; --muted:#8a8984; --line:#e8e7e3; --track:#eeede9; --fill:#1c1c1a; --warn:#a35a18; --violet:#7a5bc0; --bad:#a33a2f; --ok:#2f6b4f; }
 @media (prefers-color-scheme: dark) {
   :root { --bg:#141413; --ink:#efeee9; --muted:#8f8e88; --line:#2a2a27; --track:#262623; --fill:#efeee9; --warn:#e0a060; --violet:#b29ce6; --bad:#e07a6e; --ok:#7fbfa0; }

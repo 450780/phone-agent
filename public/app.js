@@ -1,4 +1,4 @@
-// Voice agent dashboard. Texts: t() from i18n.js.
+// Phone agent dashboard. Texts: t() from i18n.js.
 const PW_KEY = "va-password";
 const $ = (id) => document.getElementById(id);
 // In the installed app (home screen), the password is kept in localStorage

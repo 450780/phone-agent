@@ -1,6 +1,6 @@
 {
-  "name": "Voice agent",
-  "short_name": "Voice agent",
+  "name": "Phone agent",
+  "short_name": "Phone agent",
   "lang": "en",
   "start_url": "/",
   "scope": "/",
