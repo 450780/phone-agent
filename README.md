@@ -1,4 +1,4 @@
-# Voice agent
+# Phone agent
 
 An AI voice agent that makes phone calls for you, and a small dashboard to launch them and read the results.
 
