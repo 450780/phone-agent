@@ -112,7 +112,20 @@ async function getSubscription(apiKey: string) {
     used: sub.character_count ?? null,
     limit: sub.character_limit ?? null,
     nextReset: sub.next_character_count_reset_unix ?? null,
+    endsAt: cancellationOf(sub),
   }
+}
+
+// Date (Unix seconds) the plan ends, when a cancellation is pending; null otherwise.
+// pending_change has two variants (plan switch, cancellation): only the cancellation counts.
+// A plan cancelled while an unpaid invoice is collected (cancels_immediately) ends now.
+function cancellationOf(sub: any): number | null {
+  const pc = sub?.pending_change
+  if (pc && /cancel/i.test(String(pc.kind ?? pc.type ?? ""))) {
+    const at = Number(pc.timestamp_seconds ?? pc.timestamp ?? pc.effective_at_unix)
+    return at > 0 ? at : sub.next_character_count_reset_unix ?? null
+  }
+  return null
 }
 
 // Most recent calls, read live (up-to-date state, running calls included).

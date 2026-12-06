@@ -21,7 +21,7 @@ globalThis.fetch = (async (u: any, init?: RequestInit) => {
     realtime_model: customMode ? null : "eleven_realtime_v1_max",
   }, platform_settings: { analysis_llm: "gemini-3.5-flash" } })
   if (url.includes("/v1/voices/v1")) return r({ name: "Lucie - Support Agent" })
-  if (url.includes("/user/subscription")) return r({ tier: "starter", character_count: 1200, character_limit: 30000, next_character_count_reset_unix: 1767225600 })
+  if (url.includes("/user/subscription")) return r({ tier: "starter", character_count: 1200, character_limit: 30000, next_character_count_reset_unix: 1767225600, pending_change: { kind: "cancellation", timestamp_seconds: 1798329600 } })
   if (url.match(/conversations\/c1$/)) return r({
     status: "done",
     metadata: { cost: 420, phone_call: { call_sid: "CA1", external_number: "+33199001234", call_result: "answered" } },
@@ -84,6 +84,8 @@ await test("full response", async () => {
   const d = await (await call("secret")).json()
   assert.equal(d.elevenlabs.ok, true)
   assert.equal(d.elevenlabs.used, 1200)
+  assert.equal(d.elevenlabs.tier, "starter")
+  assert.equal(d.elevenlabs.endsAt, 1798329600) // pending cancellation
   assert.equal(d.twilio.balance, 19.87)
   assert.deepEqual(d.agent, { ok: true, name: "Assistant", llm: "Realtime v1 Max", voice: "Lucie", tts: null, analysis: "Gemini 3.5 Flash", prompt: "You are the assistant…", id: "agent_test" })
   assert.equal(d.twilio.deposit, 20)

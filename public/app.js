@@ -436,7 +436,14 @@ function render(d) {
     meter("el-meter", el.limit ? ((el.limit - el.used) / el.limit) * 100 : 100);
     const reset = el.nextReset ? new Date(el.nextReset * 1000).toLocaleDateString(loc(), { day: "numeric", month: "long" }) : null;
     $("el-mini").title = t("elTitle", nf(el.used), nf(el.limit), reset);
+    // Current plan, and its end date when a cancellation is pending
+    const tier = el.tier ? String(el.tier).replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : "";
+    const ends = el.endsAt ? new Date(el.endsAt * 1000).toLocaleDateString(loc(), { day: "numeric", month: "short" }) : null;
+    $("el-plan").textContent = tier ? (ends ? t("planEnds", tier, ends) : tier) : "";
+    $("el-plan").title = t("planTitle");
+    $("el-plan").classList.toggle("ends", !!ends);
   } else { $("el-err").textContent = el.error; }
+  $("el-plan").classList.toggle("hidden", !(el.ok && el.tier));
 
   // The 4 AI models, one row each. In Realtime mode, a single model listens and speaks: no TTS row.
   const ag = d.agent && d.agent.ok ? d.agent : null;
