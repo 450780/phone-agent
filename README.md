@@ -10,6 +10,8 @@ Open [Claude Code](https://claude.com/claude-code) and type:
 
 > Install https://github.com/450780/phone-agent for me.
 
+For Claude: follow [CLAUDE.md](CLAUDE.md).
+
 Claude does the rest and tells you when it needs you (creating accounts, typing your keys).
 
 You will need ElevenLabs, Twilio and Netlify accounts. Calls to French numbers only.
