@@ -13,7 +13,3 @@ Open [Claude Code](https://claude.com/claude-code) and type:
 Claude does the rest and tells you when it needs you (creating accounts, typing your keys).
 
 You will need ElevenLabs, Twilio and Netlify accounts. Calls to French numbers only.
-
----
-
-Manual setup: [docs/setup.md](docs/setup.md) · Tell the people you call they are talking to an AI · MIT license
