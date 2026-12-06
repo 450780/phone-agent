@@ -1,14 +1,14 @@
 import type { Config } from "@netlify/functions"
 import {
-  normalizeNumber, placeCall, schedule, cancel, forgetFailed, normalizeTag, normalizeDays, localWeekday, listPending, MISSION_MAX,
+  normalizeNumber, placeCall, schedule, cancel, forgetFailed, normalizeTag, normalizeDays, normalizeAttempts, localWeekday, listPending, MISSION_MAX,
 } from "../lib/calls.mts"
 import { json, checkPassword } from "../lib/http.mts"
 import { t } from "../lib/i18n.mts"
 
 // /api/call
 //   GET              pending scheduled calls + scheduled calls that failed (also sent by /api/usage)
-//   POST {to, mission, tag?, at?, days?, retry?} places the call now, or schedules it if "at" is in the future
-//                    (retry: false = no rescheduling on voicemail)
+//   POST {to, mission, tag?, at?, days?, retry?, attempts?} places the call now, or schedules it if "at" is in the future
+//                    (retry: false = no rescheduling on voicemail; attempts = max attempts on voicemail, see ATTEMPT_CHOICES)
 //   DELETE ?id=…     cancels a scheduled call (or clears a failure)
 // Netlify variable: ELEVENLABS_CALL_KEY (ElevenLabs key allowed to place calls; separate from the read-only key).
 
@@ -46,7 +46,9 @@ export default async (req: Request) => {
       const days = normalizeDays(body?.days)
       if (days === false) return json({ error: t("invalidDays") }, 400)
       if (days && !days.includes(String(localWeekday(at)))) return json({ error: t("closedDay") }, 400)
-      const p = await schedule(to, mission, at, tag, { days, retry: body?.retry !== false })
+      const attempts = normalizeAttempts(body?.attempts)
+      if (attempts === false) return json({ error: t("invalidAttempts") }, 400)
+      const p = await schedule(to, mission, at, tag, { days, retry: body?.retry !== false, attempts })
       return json({ ok: true, scheduled: p })
     }
 

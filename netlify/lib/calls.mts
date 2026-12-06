@@ -8,7 +8,15 @@ import { ELEVENLABS } from "./http.mts"
 import { goal } from "./fields.mts"
 
 export const MISSION_MAX = 4000
-export const MAX_ATTEMPTS = 10 // voicemail: rescheduled on the next open day up to the 10th attempt included
+export const MAX_ATTEMPTS = 10 // voicemail: default number of attempts (rescheduled on the next open day up to the 10th included)
+export const ATTEMPT_CHOICES = [2, 3, 5, 10, 15, 20] // values offered by the dashboard (↻ menu); "off" = retry: false
+
+// Number of attempts chosen in the dashboard: null = default (absent), false = invalid
+export function normalizeAttempts(raw: unknown): number | null | false {
+  if (raw === undefined || raw === null || raw === "") return null
+  const n = Number(raw)
+  return ATTEMPT_CHOICES.includes(n) ? n : false
+}
 
 // Optional tag (doctor, family…): a simple label for the call log, never read by the agent.
 // Sent as dynamic variable "tag", so kept with the conversation at ElevenLabs.
@@ -109,18 +117,20 @@ export async function placeCall(to: string, mission: string, tag: string | null 
 // ---- Scheduled calls ----
 // attempt: 1 when scheduled from the dashboard, then +1 at each rescheduling
 // days: opening days (see normalizeDays), absent = every day
-// retry: false = never rescheduled on voicemail (↻ button off), absent = retry on
-export type ScheduledCall = { id: string; to: string; mission: string; tag?: string | null; at: string; createdAt: string; attempt?: number; days?: string; retry?: false }
+// retry: false = never rescheduled on voicemail (↻ off), absent = retry on
+// attempts: max number of attempts on voicemail, absent = MAX_ATTEMPTS; kept by each rescheduled call
+export type ScheduledCall = { id: string; to: string; mission: string; tag?: string | null; at: string; createdAt: string; attempt?: number; days?: string; retry?: false; attempts?: number }
 
 export async function schedule(
   to: string, mission: string, at: Date, tag: string | null = null,
-  o: { attempt?: number; id?: string; days?: string | null; retry?: boolean } = {},
+  o: { attempt?: number; id?: string; days?: string | null; retry?: boolean; attempts?: number | null } = {},
 ): Promise<ScheduledCall> {
   const attempt = o.attempt ?? 1
   const p: ScheduledCall = {
     id: o.id ?? crypto.randomUUID(), to, mission, tag, at: at.toISOString(), createdAt: new Date().toISOString(),
     ...(attempt > 1 ? { attempt } : {}), ...(o.days ? { days: o.days } : {}),
     ...(o.retry === false ? { retry: false as const } : {}),
+    ...(o.retry !== false && o.attempts && o.attempts !== MAX_ATTEMPTS ? { attempts: o.attempts } : {}),
   }
   await store().setJSON(`scheduled/${p.id}`, p)
   return p
@@ -226,9 +236,9 @@ export async function handleVoicemails(
       continue
     }
     const attempt = (s.attempt ?? 1) + 1
-    if (s.retry !== false && isVoicemail(d) && attempt <= MAX_ATTEMPTS) {
+    if (s.retry !== false && isVoicemail(d) && attempt <= (s.attempts ?? MAX_ATTEMPTS)) {
       const at = nextDaySameTime(new Date(s.at), now, s.days ?? null)
-      await schedule(s.to, s.mission, at, s.tag ?? null, { attempt, id: retryId(conv), days: s.days ?? null })
+      await schedule(s.to, s.mission, at, s.tag ?? null, { attempt, id: retryId(conv), days: s.days ?? null, attempts: s.attempts ?? null })
       rescheduled.push({ id: conv, attempt, at: at.toISOString() })
     }
     await store().delete(b.key)

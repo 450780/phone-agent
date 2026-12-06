@@ -388,7 +388,7 @@ $("rows").addEventListener("click", async (e) => {
   $("call-mission").value = m.text;
   setTag(c.tag);
   setDays(c.days);
-  setRetry(true);
+  setRetry();
   document.querySelector('input[name="when"][value="now"]').checked = true;
   $("call-at").classList.add("hidden");
   $("days").classList.add("hidden");
@@ -586,7 +586,7 @@ function renderPending(d) {
     const date = `${dt.toLocaleDateString(loc(), { day: "numeric", month: "short" })}<br>${dt.toLocaleTimeString(loc(), { hour: "2-digit", minute: "2-digit" })}`;
     const m = p.mission || "";
     const st = p.ko ? `<span class="ko">${esc(t("failedLabel"))}</span>` : `<span class="running">${esc(t("scheduledLabel"))}</span>`;
-    const meta = [st, esc(tel(p.to)), p.days ? `<span title="${esc(t("openingDays"))}">${shortDays(p.days)}</span>` : "", p.retry === false ? `<s class="no-retry-mark" title="${esc(t("noRetry"))}">↻</s>` : "", p.ko && p.error ? esc(p.error) : ""].filter(Boolean).join(" · ");
+    const meta = [st, esc(tel(p.to)), p.days ? `<span title="${esc(t("openingDays"))}">${shortDays(p.days)}</span>` : "", p.retry === false ? `<s class="no-retry-mark" title="${esc(t("noRetry"))}">↻</s>` : "", p.retry !== false && p.attempts ? `<span title="${esc(t("attemptsMax"))}">↻ ${Number(p.attempts)}</span>` : "", p.ko && p.error ? esc(p.error) : ""].filter(Boolean).join(" · ");
     return `<tr class="openable scheduled-row" tabindex="0" aria-expanded="false">
     <td class="date">${date}</td>
     ${tagCell(p.tag, p.attempt)}
@@ -626,13 +626,14 @@ const activeDays = () => dayButtons.filter((b) => b.getAttribute("aria-pressed")
 function setDays(j) {
   dayButtons.forEach((b) => b.setAttribute("aria-pressed", String(!j || j.includes(b.dataset.j))));
 }
-// ↻: retry on voicemail (on by default); off, the call is placed only once
-const retryOn = () => $("retry").getAttribute("aria-pressed") === "true";
-function setRetry(on) {
-  $("retry").setAttribute("aria-pressed", String(on));
-  $("days").classList.toggle("no-retry", !on);
+// ↻: max attempts on voicemail (10 by default); "off" (0): the call is placed only once
+const DEFAULT_ATTEMPTS = 10;
+const attempts = () => Number($("retry").value);
+function setRetry(n = DEFAULT_ATTEMPTS) {
+  $("retry").value = String(n);
+  $("days").classList.toggle("no-retry", !n);
 }
-$("retry").addEventListener("click", () => { setRetry(!retryOn()); disarm(); });
+$("retry").addEventListener("change", () => { setRetry(attempts()); disarm(); });
 // ⓘ: collapsible explanation, closed by default
 $("days-info").addEventListener("click", () => {
   const open = $("days-help").classList.toggle("hidden") === false;
@@ -770,7 +771,7 @@ function resetForm() {
   $("call-at").value = "";
   setTag(null);
   setDays(null);
-  setRetry(true);
+  setRetry();
   document.querySelector('input[name="when"][value="now"]').checked = true;
   $("call-at").classList.add("hidden");
   $("days").classList.add("hidden");
@@ -819,7 +820,7 @@ $("call").addEventListener("submit", async (e) => {
   $("call-btn").disabled = true;
   callMsg(at ? t("scheduling") : t("launching"));
   const days = activeDays();
-  const d = await callApi("POST", { to, mission, tag: currentTag(), at, ...(at && days !== "1234567" ? { days } : {}), ...(at && !retryOn() ? { retry: false } : {}) });
+  const d = await callApi("POST", { to, mission, tag: currentTag(), at, ...(at && days !== "1234567" ? { days } : {}), ...(at && !attempts() ? { retry: false } : {}), ...(at && attempts() && attempts() !== DEFAULT_ATTEMPTS ? { attempts: attempts() } : {}) });
   $("call-btn").disabled = false;
   disarm();
   if (!d) return;

@@ -288,6 +288,41 @@ await test("retry off (↻ off): voicemail → nothing rescheduled", async () =>
   assert.equal([...mem.keys()].some((k) => k.startsWith("tracking/")), false)
 })
 
+await test("number of attempts (↻ menu): validated, stored, kept by each rescheduled call", async () => {
+  assert.equal(lib.normalizeAttempts(undefined), null)
+  assert.equal(lib.normalizeAttempts(3), 3)
+  assert.equal(lib.normalizeAttempts("20"), 20)
+  assert.equal(lib.normalizeAttempts(4), false)
+  assert.equal(lib.normalizeAttempts(99), false)
+  for (const k of [...mem.keys()]) if (k.startsWith("counter/") || k.startsWith("scheduled/") || k.startsWith("tracking/")) mem.delete(k)
+  const at = new Date(Date.now() + 3600e3)
+  // Invalid value: refused
+  assert.equal((await req("POST", { to: "0199009876", mission, at: at.toISOString(), attempts: 7 })).status, 400)
+  // Default value (10): not stored
+  const q = (await (await req("POST", { to: "0199009876", mission, at: at.toISOString(), attempts: 10 })).json()).scheduled
+  assert.equal("attempts" in q, false)
+  await req("DELETE", null, `?id=${q.id}`)
+  // 3 attempts: stored, passed on to attempt 2, stops after the 3rd
+  const p = (await (await req("POST", { to: "0199009876", mission, at: at.toISOString(), attempts: 3 })).json()).scheduled
+  assert.equal(p.attempts, 3)
+  await lib.placeDueCalls(new Date(at.getTime() + 60e3))
+  const d = { status: "done", metadata: { phone_call: { call_result: "voicemail" } } }
+  const now = new Date(at.getTime() + 5 * 60e3)
+  const r = await lib.handleVoicemails(async () => d, () => true, [], now)
+  assert.equal(r[0].attempt, 2)
+  const l = (await (await req("GET")).json()).scheduled
+  assert.equal(l[0].attempts, 3)
+  mem.set("tracking/conv_a3", { ...l[0], attempt: 3, launchedAt: now.toISOString() })
+  for (const k of [...mem.keys()]) if (k.startsWith("scheduled/")) mem.delete(k)
+  for (const k of [...mem.keys()]) if (k.startsWith("tracking/") && k !== "tracking/conv_a3") mem.delete(k)
+  assert.deepEqual(await lib.handleVoicemails(async () => d, () => true, [], now), [])
+  // Attempts ignored when retry is off
+  const o = (await (await req("POST", { to: "0199009876", mission, at: at.toISOString(), retry: false, attempts: 5 })).json()).scheduled
+  assert.equal(o.retry, false)
+  assert.equal("attempts" in o, false)
+  await req("DELETE", null, `?id=${o.id}`)
+})
+
 await test("daily limit: two calls at the same moment never both take the last slot", async () => {
   for (const k of [...mem.keys()]) if (k.startsWith("counter/")) mem.delete(k)
   assert.equal(await lib.reserveQuota(3), true)
