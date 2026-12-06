@@ -3,6 +3,8 @@ import { json, checkPassword } from "../lib/calls.mts"
 import { entryOf, readLog, readStoredAgent, writeStoredAgent, type CallEntry } from "../lib/log.mts"
 import { agentId, pageSettings } from "../lib/settings.mts"
 import { t } from "../lib/i18n.mts"
+import { callState } from "../lib/fields.mts"
+import { elevenLabs, conversationsUrl, conversationPath, twilioFromEnv, type TwilioGet } from "../lib/http.mts"
 
 // GET /api/usage: credits, agent card, calls and page settings, in one response.
 // Netlify variables (scope: Functions):
@@ -12,21 +14,7 @@ import { t } from "../lib/i18n.mts"
 //   TWILIO_AUTH_TOKEN    Twilio auth token
 //   TWILIO_DEPOSIT       (optional) reference deposit in USD for the gauge, 20 by default
 
-const TIMEOUT_MS = 5000 // maximum time per API request (Netlify stops the function at 10 s)
 const PAGE_SIZE = 10 // calls read live (the most recent); the rest comes from the call log
-
-// fetch with a timeout: a slow API gives a readable error instead of a 502
-async function getJson(url: string | URL, headers: Record<string, string>, label: string) {
-  let res: Response
-  try {
-    res = await fetch(url, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) })
-  } catch (e: any) {
-    const timeout = e?.name === "TimeoutError" || e?.name === "AbortError"
-    throw new Error(timeout ? t("timeout", label, TIMEOUT_MS / 1000) : t("unreachable", label))
-  }
-  if (!res.ok) throw new Error(`${label}: HTTP ${res.status}`)
-  return res.json()
-}
 
 // In-memory cache (kept while the function instance stays warm).
 // Only final data is kept: detail of a finished call.
@@ -75,14 +63,14 @@ function reloadAgent(apiKey: string, id: string) {
 }
 
 async function readAgentLive(apiKey: string, id: string) {
-  const headers = { "xi-api-key": apiKey }
-  const a = await getJson(`https://api.elevenlabs.io/v1/convai/agents/${encodeURIComponent(id)}`, headers, "ElevenLabs")
+  const el = elevenLabs(apiKey)
+  const a = await el(`/convai/agents/${encodeURIComponent(id)}`)
   const cfg = a?.conversation_config ?? {}
   const voiceId = cfg.tts?.voice_id ?? null
   let voice: string | null = null
   if (voiceId) {
     try {
-      const v = await getJson(`https://api.elevenlabs.io/v1/voices/${encodeURIComponent(voiceId)}`, headers, "ElevenLabs")
+      const v = await el(`/voices/${encodeURIComponent(voiceId)}`)
       voice = v?.name ? String(v.name).split(" - ")[0].trim() : null
     } catch { /* key without access to voices: no voice name */ }
   }
@@ -118,7 +106,7 @@ async function readAgentLive(apiKey: string, id: string) {
 }
 
 async function getSubscription(apiKey: string) {
-  const sub = await getJson("https://api.elevenlabs.io/v1/user/subscription", { "xi-api-key": apiKey }, "ElevenLabs")
+  const sub = await elevenLabs(apiKey)("/user/subscription")
   return {
     tier: sub.tier ?? null,
     used: sub.character_count ?? null,
@@ -130,10 +118,8 @@ async function getSubscription(apiKey: string) {
 // Most recent calls, read live (up-to-date state, running calls included).
 // A call already in the log (so finished) is taken from the log: no detail request.
 async function getCalls(apiKey: string, log: Promise<CallEntry[]>): Promise<CallEntry[]> {
-  const headers = { "xi-api-key": apiKey }
-  const url = new URL("https://api.elevenlabs.io/v1/convai/conversations")
-  url.searchParams.set("page_size", String(PAGE_SIZE))
-  const [page, known] = await Promise.all([getJson(url, headers, "ElevenLabs"), log.catch(() => [] as CallEntry[])])
+  const el = elevenLabs(apiKey)
+  const [page, known] = await Promise.all([el(conversationsUrl(PAGE_SIZE)), log.catch(() => [] as CallEntry[])])
   const byId = new Map(known.map((f) => [f.id, f]))
   const list: any[] = page.conversations ?? []
 
@@ -145,11 +131,7 @@ async function getCalls(apiKey: string, log: Promise<CallEntry[]>): Promise<Call
       if (j) return j
       if (detailCache.has(id)) return entryOf(c, detailCache.get(id))
       try {
-        const d = await getJson(
-          `https://api.elevenlabs.io/v1/convai/conversations/${encodeURIComponent(id)}`,
-          headers,
-          "ElevenLabs",
-        )
+        const d = await el(conversationPath(id))
         const status = d?.status ?? c.status
         if (status === "done" || status === "failed") remember(detailCache, id, d)
         return entryOf(c, d)
@@ -160,15 +142,7 @@ async function getCalls(apiKey: string, log: Promise<CallEntry[]>): Promise<Call
   )
 }
 
-type Get = (path: string) => Promise<any>
-
-function twilioClient(sid: string, token: string): Get {
-  const headers = { Authorization: "Basic " + Buffer.from(`${sid}:${token}`).toString("base64") }
-  const base = `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}`
-  return (path: string) => getJson(base + path, headers, "Twilio")
-}
-
-async function getTwilio(get: Get) {
+async function getTwilio(get: TwilioGet) {
   const [balance, usage] = await Promise.all([
     get("/Balance.json"),
     get("/Usage/Records/ThisMonth.json?Category=totalprice"),
@@ -192,9 +166,7 @@ export default async (req: Request, context?: Context) => {
   if (denied) return denied
 
   const elKey = Netlify.env.get("ELEVENLABS_API_KEY")
-  const twSid = Netlify.env.get("TWILIO_ACCOUNT_SID")
-  const twToken = Netlify.env.get("TWILIO_AUTH_TOKEN")
-  const tw = twSid && twToken ? twilioClient(twSid, twToken) : null
+  const tw = twilioFromEnv()
   const deposit = Number(Netlify.env.get("TWILIO_DEPOSIT") ?? "") || 20
   const agent = agentId()
 
@@ -218,9 +190,14 @@ export default async (req: Request, context?: Context) => {
   const byId = new Map(log.map((f) => [f.id, f]))
   const live = callsR.status === "fulfilled" ? callsR.value : []
   const liveIds = new Set(live.map((f) => f.id))
+  // Status computed here (callState), so the page has no copy of the rule
   const output = (f: CallEntry, price: { linePrice: number | null; lineCurrency: string | null }) => {
-    const { callSid, ...rest } = f
-    return { ...rest, hasLine: Boolean(callSid), linePrice: price.linePrice ?? null, lineCurrency: price.lineCurrency ?? null }
+    const { callSid, priceCheck, noPrice, ...rest } = f
+    const { code, fromResult } = callState(f)
+    return {
+      ...rest, state: code, ...(fromResult ? { fromResult } : {}),
+      hasLine: Boolean(callSid), linePrice: price.linePrice ?? null, lineCurrency: price.lineCurrency ?? null,
+    }
   }
   const priceOf = (f: CallEntry) => ({ linePrice: f.linePrice ?? null, lineCurrency: f.linePrice != null ? f.lineCurrency ?? "USD" : null })
   const calls = [

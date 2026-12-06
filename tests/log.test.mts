@@ -37,7 +37,8 @@ globalThis.fetch = (async (u: any) => {
     if (url.includes("cursor=p2")) return r({ conversations: page2, has_more: false })
     return r({ conversations: page1, has_more: true, next_cursor: "p2" })
   }
-  if (url.includes("/Calls/")) return r(priceKnown ? { price: "-0.05", price_unit: "USD" } : { price: null })
+  if (url.includes("/Calls/CAz")) return r({ price: null, status: "no-answer" })
+  if (url.includes("/Calls/")) return r(priceKnown ? { price: "-0.05", price_unit: "USD" } : { price: null, status: "completed" })
   return new Response("nope", { status: 404 })
 }) as any
 
@@ -92,6 +93,31 @@ await test("audio: no MP3 fetched during the update", async () => {
 await test("audio: has_audio false in the detail → \"none\" without a request", async () => {
   assert.equal(lib.entryOf({ conversation_id: "x" }, { has_audio: false }).audio, "none")
   assert.equal(lib.entryOf({ conversation_id: "x" }, { has_audio: true }).audio, undefined)
+})
+
+await test("Twilio price: call never connected → no longer looked for", async () => {
+  index.entries.push({ ...index.entries[0], id: "z1", callSid: "CAz1", linePrice: undefined, start: now - 600 })
+  hits.length = 0
+  await lib.updateLog()
+  assert.equal(hits.filter((u) => u.includes("/Calls/CAz1.json")).length, 1)
+  assert.equal(index.entries.find((f: any) => f.id === "z1").noPrice, true)
+  hits.length = 0
+  await lib.updateLog()
+  assert.equal(hits.some((u) => u.includes("/Calls/CAz1.json")), false)
+  index.entries = index.entries.filter((f: any) => f.id !== "z1")
+})
+
+await test("Twilio price: after 2 hours, looked for once an hour", async () => {
+  priceKnown = false
+  index.entries.push({ ...index.entries[0], id: "y1", callSid: "CAy1", linePrice: undefined, start: now - 3 * 3600 })
+  hits.length = 0
+  await lib.updateLog()
+  assert.equal(hits.filter((u) => u.includes("/Calls/CAy1.json")).length, 1)
+  assert.equal(typeof index.entries.find((f: any) => f.id === "y1").priceCheck, "number")
+  hits.length = 0
+  await lib.updateLog()
+  assert.equal(hits.some((u) => u.includes("/Calls/CAy1.json")), false) // checked less than an hour ago
+  index.entries = index.entries.filter((f: any) => f.id !== "y1")
 })
 
 await test("readLog", async () => {

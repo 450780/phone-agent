@@ -76,31 +76,11 @@ async function api() {
   return d;
 }
 
-// Failure read from "result" (same rule as netlify/lib/fields.mts): ElevenLabs' evaluation
-// often marks as successful a voicemail, a call with no answer or a call cut off.
-const RE_VOICEMAIL = /r.?.?pondeur|messagerie|bo[iî]te vocale|serveur vocal|message vocal|voicemail|voice mail|answering machine|automated (menu|system)/i;
-const RE_NOT_REACHED = /pas de r.?.?ponse|sans r.?.?ponse|aucune r.?.?ponse|ne r.?.?pond pas|n'a pas r.?.?pondu|injoignable|interrompu|appel coup|communication coup|ligne coup|raccroch|ligne occup|^occup|[ée]chec|faux num|num.?.?ro (non attribu|invalide|erron|inexistant)|personne n'a d.?.?croch|pas d.?.?croch|no answer|no response|not answer|didn'?t answer|unreachable|interrupted|call (dropped|cut)|hung up|line busy|^busy|failed|wrong number|number (not in service|invalid|disconnected)|nobody picked up|no one picked up/i;
-function resultFailure(r) {
-  const first = String(r ?? "").split(/·|\n/)[0].trim();
-  if (!first || first.length > 80) return null;
-  if (RE_VOICEMAIL.test(first)) return "voicemail";
-  if (RE_NOT_REACHED.test(first)) return "not_reached";
-  return null;
-}
-
-// Status code of a call: [code, css class, read from "result"]
+// Status of a call, computed by the server (callState in netlify/lib/fields.mts): [code, css class, read from "result"]
+const STATUS_CLASS = { running: "running", busy: "ko", no_answer: "ko", failed: "ko", not_reached: "ko", success: "ok" };
 function status(c) {
-  if (c.status === "in-progress" || c.status === "initiated" || c.status === "processing") return ["running", "running"];
-  if (c.callResult === "voicemail") return ["voicemail", ""];
-  if (c.callResult === "busy") return ["busy", "ko"];
-  if (c.callResult === "no_answer") return ["no_answer", "ko"];
-  if (c.callResult === "failed" || c.status === "failed") return ["failed", "ko"];
-  if (c.hasLine && !c.durationSecs) return ["failed", "ko"];
-  const read = resultFailure(c.fields?.result);
-  if (read) return [read, read === "voicemail" ? "" : "ko", true];
-  if (c.evaluation === "success") return ["success", "ok"];
-  if (c.evaluation === "failure") return ["not_reached", "ko"];
-  return ["none", ""];
+  const code = c.state || "none";
+  return [code, STATUS_CLASS[code] || "", !!c.fromResult];
 }
 const label = (code) => (code === "none" ? "–" : t(code));
 

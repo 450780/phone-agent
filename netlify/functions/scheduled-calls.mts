@@ -1,8 +1,9 @@
 import type { Config } from "@netlify/functions"
 import { placeDueCalls, handleVoicemails } from "../lib/calls.mts"
-import { isVoicemail } from "../lib/fields.mts"
+import { isVoicemail, RUNNING } from "../lib/fields.mts"
 import { notifyEndedCalls } from "../lib/push.mts"
-import { updateLog, RUNNING, type Snapshot } from "../lib/log.mts"
+import { updateLog, type Snapshot } from "../lib/log.mts"
+import { elevenLabs, conversationPath } from "../lib/http.mts"
 
 // Every 5 minutes:
 // 1. places the scheduled calls that are due;
@@ -30,9 +31,7 @@ export default async () => {
     const detail = async (id: string) => {
       const d = snapshot?.details.get(id)
       if (d) return d
-      if (!key) return null
-      const res = await fetch(`https://api.elevenlabs.io/v1/convai/conversations/${encodeURIComponent(id)}`, { headers: { "xi-api-key": key }, signal: AbortSignal.timeout(5000) })
-      return res.ok ? res.json() : null
+      return key ? elevenLabs(key)(conversationPath(id)) : null
     }
     const r = await handleVoicemails(detail, isVoicemail, RUNNING)
     if (r.length) console.log("Voicemails rescheduled:", JSON.stringify(r))

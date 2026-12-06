@@ -5,9 +5,10 @@
 //   and it stays visible even if ElevenLabs purges its conversations (the transcript stays at ElevenLabs).
 // - Backfill: on the first run, then one page per run, older calls are added.
 // Only the scheduled function writes: no concurrent writes.
-import { getStore } from "@netlify/blobs"
-import { extractFields, isVoicemail, dynamicVar } from "./fields.mts"
+import { extractFields, isVoicemail, dynamicVar, RUNNING } from "./fields.mts"
 import { t } from "./i18n.mts"
+import { blobStore, type Store as FullStore } from "./store.mts"
+import { elevenLabs, conversationsUrl, conversationPath, twilioFromEnv } from "./http.mts"
 
 export type CallEntry = {
   id: string
@@ -28,6 +29,8 @@ export type CallEntry = {
   callResult: string | null
   linePrice?: number | null
   lineCurrency?: string | null
+  priceCheck?: number // last Twilio price request (Unix seconds), once the call is over 2 hours old
+  noPrice?: true // call not connected on the Twilio side: no price will ever come
   audio?: "none" // no recording at ElevenLabs (has_audio false)
 }
 export type LogIndex = { entries: CallEntry[]; backfill: { done: boolean; cursor: string | null } }
@@ -37,15 +40,14 @@ const PAGE = 30 // calls read per page (recent, then backfill)
 const MAX_DETAILS = 40 // details requested per run at most
 const PRICE_DAYS = 3 // Twilio computes the price with a delay: we look for it for 3 days
 const MAX_PRICES = 10
-const TIMEOUT_MS = 5000
-export const RUNNING = ["initiated", "in-progress", "processing"]
+const PRICE_EVERY_RUN_SECS = 2 * 3600 // price looked for at every run for 2 hours, then once an hour
+const PRICE_INTERVAL_SECS = 3600
+const NO_PRICE = ["busy", "no-answer", "failed", "canceled"] // Twilio statuses of a call that never connected
+export { RUNNING }
 
 // ---- Storage (replaceable in tests) ----
-type Store = {
-  get(key: string, opts: { type: "json" }): Promise<any>
-  setJSON(key: string, value: unknown): Promise<unknown>
-}
-let storeFactory: () => Store = () => getStore({ name: "call-log", consistency: "strong" }) as unknown as Store
+type Store = Pick<FullStore, "get" | "setJSON">
+let storeFactory: () => Store = () => blobStore("call-log")
 export function _setStoreFactory(f: () => Store) { storeFactory = f }
 
 export async function readLog(): Promise<CallEntry[]> {
@@ -113,34 +115,23 @@ export function entryOf(c: any, d: any): CallEntry {
 }
 
 // ---- Scheduled update ----
-async function getJson(url: string, headers: Record<string, string>, label: string) {
-  const res = await fetch(url, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) })
-  if (!res.ok) throw new Error(`${label}: HTTP ${res.status}`)
-  return res.json()
-}
-
-const page = (key: string, cursor: string | null) => {
-  const u = new URL("https://api.elevenlabs.io/v1/convai/conversations")
-  u.searchParams.set("page_size", String(PAGE))
-  if (cursor) u.searchParams.set("cursor", cursor)
-  return getJson(String(u), { "xi-api-key": key }, "ElevenLabs")
-}
-
 export type Snapshot = { conversations: any[]; details: Map<string, any> }
 
 export async function updateLog(): Promise<Snapshot & { added: number; prices: number }> {
   const key = Netlify.env.get("ELEVENLABS_API_KEY")
   if (!key) throw new Error(t("missingVar", "ELEVENLABS_API_KEY"))
+  const el = elevenLabs(key)
+  const page = (cursor: string | null) => el(conversationsUrl(PAGE, cursor))
   const store = storeFactory()
   const j: LogIndex = (await store.get("index", { type: "json" })) ?? { entries: [], backfill: { done: false, cursor: null } }
   j.backfill ??= { done: false, cursor: null }
   const known = new Set(j.entries.map((f) => f.id))
 
   // Recent calls, then one older page as long as the backfill is not done
-  const first = await page(key, null)
+  const first = await page(null)
   const recent: any[] = first.conversations ?? []
   let older: any = null
-  if (!j.backfill.done) older = j.backfill.cursor ? await page(key, j.backfill.cursor) : first
+  if (!j.backfill.done) older = j.backfill.cursor ? await page(j.backfill.cursor) : first
   const olderCalls: any[] = older && older !== first ? older.conversations ?? [] : []
 
   const toIndex = (c: any) => c?.conversation_id && !RUNNING.includes(c.status) && !known.has(String(c.conversation_id))
@@ -158,7 +149,7 @@ export async function updateLog(): Promise<Snapshot & { added: number; prices: n
     await Promise.all(candidates.slice(i, i + 5).map(async (c) => {
       const id = String(c.conversation_id)
       try {
-        const d = await getJson(`https://api.elevenlabs.io/v1/convai/conversations/${encodeURIComponent(id)}`, { "xi-api-key": key }, "ElevenLabs")
+        const d = await el(conversationPath(id))
         details.set(id, d)
         if (RUNNING.includes(d?.status)) return // analysis not finished: next run
         j.entries.push(entryOf(c, d))
@@ -174,26 +165,37 @@ export async function updateLog(): Promise<Snapshot & { added: number; prices: n
     if (!left) j.backfill = older.has_more && older.next_cursor ? { done: false, cursor: String(older.next_cursor) } : { done: true, cursor: null }
   }
 
-  // Twilio line price (computed with a delay)
-  let prices = 0
-  const sid = Netlify.env.get("TWILIO_ACCOUNT_SID"), tok = Netlify.env.get("TWILIO_AUTH_TOKEN")
-  if (sid && tok) {
-    const limit = Date.now() / 1000 - PRICE_DAYS * 86400
-    const noPrice = j.entries.filter((f) => f.callSid && f.linePrice == null && (f.start ?? 0) > limit).slice(0, MAX_PRICES)
-    const auth = { Authorization: "Basic " + Buffer.from(`${sid}:${tok}`).toString("base64") }
+  // Twilio line price (computed with a delay): at every run for 2 hours, then once an hour, for 3 days.
+  // A call that never connected (busy, no answer…) has no price: no longer looked for.
+  let prices = 0, checked = 0
+  const tw = twilioFromEnv()
+  if (tw) {
+    const now = Date.now() / 1000
+    const noPrice = j.entries.filter((f) => {
+      if (!f.callSid || f.linePrice != null || f.noPrice || (f.start ?? 0) <= now - PRICE_DAYS * 86400) return false
+      return now - (f.start ?? 0) < PRICE_EVERY_RUN_SECS || now - (f.priceCheck ?? 0) >= PRICE_INTERVAL_SECS
+    }).slice(0, MAX_PRICES)
     await Promise.all(noPrice.map(async (f) => {
       try {
-        const call = await getJson(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}/Calls/${encodeURIComponent(f.callSid!)}.json`, auth, "Twilio")
+        const call = await tw(`/Calls/${encodeURIComponent(f.callSid!)}.json`)
         if (call.price != null && call.price !== "") {
           f.linePrice = Math.abs(Number(call.price))
           f.lineCurrency = String(call.price_unit ?? "USD").toUpperCase()
+          delete f.priceCheck
           prices++
+        } else if (NO_PRICE.includes(call.status)) {
+          f.noPrice = true
+          delete f.priceCheck
+          checked++
+        } else if (now - (f.start ?? 0) >= PRICE_EVERY_RUN_SECS) {
+          f.priceCheck = Math.floor(now)
+          checked++
         }
       } catch { /* retried on the next run */ }
     }))
   }
 
-  if (added || prices || older) {
+  if (added || prices || checked || older) {
     j.entries.sort((a, b) => (b.start ?? 0) - (a.start ?? 0))
     j.entries = j.entries.slice(0, MAX_ENTRIES)
     await store.setJSON("index", j)

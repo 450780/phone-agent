@@ -1,9 +1,10 @@
 // Shared by /api/call and the scheduled function: placing a call through the ElevenLabs agent,
 // storing scheduled calls, daily limit, voicemail retries.
-import { getStore } from "@netlify/blobs"
 import { timingSafeEqual, createHash } from "node:crypto"
 import { agentId, phoneId, maxCallsPerDay, timeZone, TAG_RE } from "./settings.mts"
 import { t } from "./i18n.mts"
+import { blobStore, type Store } from "./store.mts"
+import { ELEVENLABS } from "./http.mts"
 
 export const MISSION_MAX = 4000
 export const MAX_ATTEMPTS = 10 // voicemail: rescheduled on the next open day up to the 10th attempt included
@@ -44,13 +45,8 @@ export function checkPassword(req: Request): Response | null {
 }
 
 // Netlify Blobs storage (replaceable in tests)
-export type Store = {
-  get(key: string, opts: { type: "json" }): Promise<any>
-  setJSON(key: string, value: unknown): Promise<unknown>
-  delete(key: string): Promise<unknown>
-  list(opts?: { prefix?: string }): Promise<{ blobs: { key: string }[] }>
-}
-let storeFactory: (name: string) => Store = (name) => getStore({ name, consistency: "strong" }) as unknown as Store
+export type { Store }
+let storeFactory: (name: string) => Store = blobStore
 export function _setStoreFactory(f: (name: string) => Store) { storeFactory = f }
 export const callsStore = () => storeFactory("calls")
 const store = callsStore
@@ -94,7 +90,7 @@ export async function placeCall(to: string, mission: string, tag: string | null 
   if (!(await reserveQuota(c.maxPerDay))) throw new Error(t("dailyLimit", c.maxPerDay))
   let res: Response
   try {
-    res = await fetch("https://api.elevenlabs.io/v1/convai/twilio/outbound-call", {
+    res = await fetch(ELEVENLABS + "/convai/twilio/outbound-call", {
       method: "POST",
       headers: { "xi-api-key": c.key, "content-type": "application/json" },
       body: JSON.stringify({

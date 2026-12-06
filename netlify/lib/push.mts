@@ -4,27 +4,22 @@
 //   (successful or not) is notified once; running calls are ignored.
 // Netlify variables: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY (entered by the owner).
 import webpush from "web-push"
-import { getStore } from "@netlify/blobs"
 import { createHash } from "node:crypto"
-import { extractFields, isVoicemail, resultFailure, dynamicVar } from "./fields.mts"
+import { extractFields, dynamicVar, callState, RUNNING } from "./fields.mts"
+import { entryOf } from "./log.mts"
 import { t } from "./i18n.mts"
+import { blobStore, type Store } from "./store.mts"
+import { elevenLabs, conversationPath } from "./http.mts"
 
 export type Subscription = { endpoint: string; keys: { p256dh: string; auth: string } }
 type State = { since: number; seen: string[] } // since: Unix seconds; seen: conversations already notified
 
 const MAX_SEEN = 200
-const TIMEOUT_MS = 5000
 // Browser push services (Apple, Google, Mozilla, Microsoft)
 const HOSTS = ["push.apple.com", "fcm.googleapis.com", "push.services.mozilla.com", "notify.windows.com"]
 
 // ---- Storage (replaceable in tests) ----
-type Store = {
-  get(key: string, opts: { type: "json" }): Promise<any>
-  setJSON(key: string, value: unknown): Promise<unknown>
-  delete(key: string): Promise<unknown>
-  list(opts?: { prefix?: string }): Promise<{ blobs: { key: string }[] }>
-}
-let storeFactory: () => Store = () => getStore({ name: "push", consistency: "strong" }) as unknown as Store
+let storeFactory: () => Store = () => blobStore("push")
 export function _setStoreFactory(f: () => Store) { storeFactory = f }
 const store = () => storeFactory()
 
@@ -110,24 +105,11 @@ export async function notifyActivation(sub: Subscription) {
 }
 
 // ---- Building the message ----
-const RUNNING = ["initiated", "in-progress", "processing"]
-
-// Same logic as the call log (public/app.js, function status). code: see the status keys in i18n.
+// Same status as the call log (callState in fields.mts). code: see the status keys in i18n.
 export function callStatus(c: any, d: any): { ok: boolean | null; code: string; label: string } {
-  const s = (ok: boolean | null, code: string) => ({ ok, code, label: t(code) })
-  const r = d?.metadata?.phone_call?.call_result
-  const noDuration = !(c.call_duration_secs ?? d?.metadata?.call_duration_secs)
-  if (isVoicemail(d)) return s(false, "voicemail")
-  if (r === "busy") return s(false, "busy")
-  if (r === "no_answer") return s(false, "no_answer")
-  if (r === "failed" || (c.status ?? d?.status) === "failed") return s(false, "failed")
-  if (d?.metadata?.phone_call?.call_sid && noDuration) return s(false, "failed")
-  const read = resultFailure(extractFields(d?.analysis?.data_collection_results ?? {}).result)
-  if (read) return s(false, read)
-  const e = c.call_successful ?? d?.analysis?.call_successful
-  if (e === "success") return s(true, "success")
-  if (e === "failure") return s(false, "not_reached")
-  return s(null, "ended")
+  const { code } = callState(entryOf(c, d))
+  const shown = code === "none" || code === "running" ? "ended" : code
+  return { ok: code === "success" ? true : shown === "ended" ? null : false, code: shown, label: t(shown) }
 }
 
 // GOAL section of the mission (as in the call log), otherwise its first line.
@@ -166,12 +148,6 @@ export function message(c: any, d: any): Notif {
 }
 
 // ---- Scheduled check ----
-async function getJson(url: string, key: string) {
-  const res = await fetch(url, { headers: { "xi-api-key": key }, signal: AbortSignal.timeout(TIMEOUT_MS) })
-  if (!res.ok) throw new Error(`ElevenLabs: HTTP ${res.status}`)
-  return res.json()
-}
-
 // snapshot: list and details already read by the call log update (avoids asking again)
 export async function notifyEndedCalls(snapshot?: { conversations: any[]; details: Map<string, any> }): Promise<{ sent: number; calls: string[] }> {
   const subs = await listSubscriptions()
@@ -185,7 +161,8 @@ export async function notifyEndedCalls(snapshot?: { conversations: any[]; detail
     await store().setJSON("state", state)
   }
 
-  const page = snapshot ?? await getJson("https://api.elevenlabs.io/v1/convai/conversations?page_size=20", key)
+  const el = elevenLabs(key)
+  const page = snapshot ?? await el("/convai/conversations?page_size=20")
   // Calls ended after "since" (end = start + duration), not notified yet
   const candidates = (page.conversations ?? []).filter((c: any) =>
     c?.conversation_id &&
@@ -198,7 +175,7 @@ export async function notifyEndedCalls(snapshot?: { conversations: any[]; detail
   for (const c of candidates) {
     let d: any = snapshot?.details.get(String(c.conversation_id))
     if (!d) try {
-      d = await getJson(`https://api.elevenlabs.io/v1/convai/conversations/${encodeURIComponent(c.conversation_id)}`, key)
+      d = await el(conversationPath(String(c.conversation_id)))
     } catch { continue } // retried on the next run
     if (RUNNING.includes(d?.status)) continue // analysis not finished yet: wait for the result
     notifs.push(message(c, d))

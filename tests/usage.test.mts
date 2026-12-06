@@ -97,6 +97,11 @@ await test("full response", async () => {
   assert.equal(d.calls[0].mission, null)
   assert.equal(c1.tag, "Shop")
   assert.equal(d.calls[0].tag, null)
+  // Status computed by the server
+  assert.equal(d.calls[0].state, "running")
+  assert.equal(c1.state, "success")
+  assert.equal(c0.state, "success")
+  assert.equal("fromResult" in c1, false)
 })
 
 await test("cache: finished call not asked again, no Twilio price request", async () => {

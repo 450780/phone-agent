@@ -30,7 +30,7 @@ export function extractFields(dc: Record<string, any>): Record<string, string> {
 
 // Failure read from "result": ElevenLabs' evaluation (call_successful) often marks as "success"
 // a call that reached voicemail, got no answer or was cut off. We look at the first item (before "·"),
-// where the agent writes the reason for the failure. Same rule in public/app.js (resultFailure).
+// where the agent writes the reason for the failure. Used by callState below (call log and notifications).
 // Patterns in French and English.
 export const RE_VOICEMAIL = /r.?.?pondeur|messagerie|bo[iî]te vocale|serveur vocal|message vocal|voicemail|voice mail|answering machine|automated (menu|system)/i
 export const RE_NOT_REACHED = /pas de r.?.?ponse|sans r.?.?ponse|aucune r.?.?ponse|ne r.?.?pond pas|n'a pas r.?.?pondu|injoignable|interrompu|appel coup|communication coup|ligne coup|raccroch|ligne occup|^occup|[ée]chec|faux num|num.?.?ro (non attribu|invalide|erron|inexistant)|personne n'a d.?.?croch|pas d.?.?croch|no answer|no response|not answer|didn'?t answer|unreachable|interrupted|call (dropped|cut)|hung up|line busy|^busy|failed|wrong number|number (not in service|invalid|disconnected)|nobody picked up|no one picked up/i
@@ -61,4 +61,26 @@ const LEGACY_VARS: Record<string, string> = { attempt: "essai", days: "jours" }
 export function dynamicVar(d: any, name: string): unknown {
   const v = d?.conversation_initiation_client_data?.dynamic_variables ?? {}
   return v[name] ?? (LEGACY_VARS[name] ? v[LEGACY_VARS[name]] : undefined)
+}
+
+// ElevenLabs conversation statuses of a call not finished yet
+export const RUNNING = ["initiated", "in-progress", "processing"]
+
+// Status of a call, computed once here for the call log (sent by /api/usage) and the notifications.
+// fromResult: the status comes from "result", which already gives the reason (not repeated under it).
+export type StatusCode = "running" | "voicemail" | "busy" | "no_answer" | "failed" | "not_reached" | "success" | "none"
+export type CallState = { status: string | null; callResult: string | null; callSid: string | null; durationSecs: number | null; fields: Record<string, string>; evaluation: string | null }
+
+export function callState(e: CallState): { code: StatusCode; fromResult?: true } {
+  if (RUNNING.includes(e.status ?? "")) return { code: "running" }
+  if (e.callResult === "voicemail") return { code: "voicemail" }
+  if (e.callResult === "busy") return { code: "busy" }
+  if (e.callResult === "no_answer") return { code: "no_answer" }
+  if (e.callResult === "failed" || e.status === "failed") return { code: "failed" }
+  if (e.callSid && !e.durationSecs) return { code: "failed" }
+  const read = resultFailure(e.fields?.result)
+  if (read) return { code: read, fromResult: true }
+  if (e.evaluation === "success") return { code: "success" }
+  if (e.evaluation === "failure") return { code: "not_reached" }
+  return { code: "none" }
 }
