@@ -1,0 +1,238 @@
+// Shared by /api/call and the scheduled function: placing a call through the ElevenLabs agent,
+// storing scheduled calls, daily limit, voicemail retries.
+import { getStore } from "@netlify/blobs"
+import { timingSafeEqual, createHash } from "node:crypto"
+import { agentId, phoneId, maxCallsPerDay, timeZone, TAG_RE } from "./settings.mts"
+import { t } from "./i18n.mts"
+
+export const MISSION_MAX = 4000
+export const MAX_ATTEMPTS = 10 // voicemail: rescheduled on the next open day up to the 10th attempt included
+
+// Optional tag (doctor, family…): a simple label for the call log, never read by the agent.
+// Sent as dynamic variable "tag", so kept with the conversation at ElevenLabs.
+export function normalizeTag(raw: unknown): string | null | false {
+  const s = String(raw ?? "").trim()
+  if (!s) return null
+  return TAG_RE.test(s) ? s : false
+}
+
+// Opening days of the person called (voicemail retries): ISO digits 1 = Monday … 7 = Sunday, e.g. "1245".
+// null = every day; false = invalid.
+export function normalizeDays(raw: unknown): string | null | false {
+  const s = String(raw ?? "").trim()
+  if (!s) return null
+  if (!/^[1-7]{1,7}$/.test(s)) return false
+  const d = [...new Set(s)].sort().join("")
+  return d === "1234567" ? null : d
+}
+
+export const json = (body: unknown, status = 200) =>
+  Response.json(body, { status, headers: { "cache-control": "no-store" } })
+
+export function samePassword(given: string, expected: string): boolean {
+  const a = createHash("sha256").update(given).digest()
+  const b = createHash("sha256").update(expected).digest()
+  return timingSafeEqual(a, b)
+}
+
+// Password check shared by every route: null if OK, otherwise the error response
+export function checkPassword(req: Request): Response | null {
+  const expected = Netlify.env.get("DASHBOARD_PASSWORD")
+  if (!expected) return json({ error: t("missingVar", "DASHBOARD_PASSWORD") }, 500)
+  if (!samePassword(req.headers.get("x-dashboard-password") ?? "", expected)) return json({ error: t("wrongPassword") }, 401)
+  return null
+}
+
+// Netlify Blobs storage (replaceable in tests)
+export type Store = {
+  get(key: string, opts: { type: "json" }): Promise<any>
+  setJSON(key: string, value: unknown): Promise<unknown>
+  delete(key: string): Promise<unknown>
+  list(opts?: { prefix?: string }): Promise<{ blobs: { key: string }[] }>
+}
+let storeFactory: (name: string) => Store = (name) => getStore({ name, consistency: "strong" }) as unknown as Store
+export function _setStoreFactory(f: (name: string) => Store) { storeFactory = f }
+export const callsStore = () => storeFactory("calls")
+const store = callsStore
+
+// French number → international format (+33…). Anything else is refused (cost, typing errors).
+export function normalizeNumber(raw: string): string | null {
+  let n = String(raw ?? "").replace(/[\s.\-()]/g, "")
+  if (n.startsWith("0033")) n = "+33" + n.slice(4)
+  if (/^0[1-9]\d{8}$/.test(n)) n = "+33" + n.slice(1)
+  return /^\+33[1-9]\d{8}$/.test(n) ? n : null
+}
+
+export function config() {
+  return {
+    key: Netlify.env.get("ELEVENLABS_CALL_KEY") ?? null,
+    agentId: agentId(),
+    phoneId: phoneId(),
+    maxPerDay: maxCallsPerDay(),
+  }
+}
+
+const localDay = (d = new Date()) => d.toLocaleDateString("sv-SE", { timeZone: timeZone() })
+
+// Daily limit: counts the calls placed today (local time)
+export async function reserveQuota(max: number): Promise<boolean> {
+  const k = `counter/${localDay()}`
+  const n = Number((await store().get(k, { type: "json" }))?.count ?? 0)
+  if (n >= max) return false
+  await store().setJSON(k, { count: n + 1 })
+  return true
+}
+
+// Places the call. Returns the conversation ID (link to the transcript).
+// attempt > 1 and days: sent as dynamic variables (not in the prompt, read by the call log and "Retry")
+export async function placeCall(to: string, mission: string, tag: string | null = null, extra: { attempt?: number; days?: string | null } = {}) {
+  const attempt = extra.attempt ?? 1
+  const c = config()
+  if (!c.key) throw new Error(t("missingVar", "ELEVENLABS_CALL_KEY"))
+  if (!c.agentId) throw new Error(t("missingVar", "ELEVENLABS_AGENT_ID"))
+  if (!c.phoneId) throw new Error(t("missingVar", "ELEVENLABS_PHONE_ID"))
+  if (!(await reserveQuota(c.maxPerDay))) throw new Error(t("dailyLimit", c.maxPerDay))
+  let res: Response
+  try {
+    res = await fetch("https://api.elevenlabs.io/v1/convai/twilio/outbound-call", {
+      method: "POST",
+      headers: { "xi-api-key": c.key, "content-type": "application/json" },
+      body: JSON.stringify({
+        agent_id: c.agentId,
+        agent_phone_number_id: c.phoneId,
+        to_number: to,
+        conversation_initiation_client_data: {
+          dynamic_variables: { mission, ...(tag ? { tag } : {}), ...(attempt > 1 ? { attempt } : {}), ...(extra.days ? { days: extra.days } : {}) },
+        },
+      }),
+      signal: AbortSignal.timeout(8000),
+    })
+  } catch {
+    throw new Error(t("noResponse", "ElevenLabs"))
+  }
+  const d: any = await res.json().catch(() => ({}))
+  if (!res.ok || d.success === false) {
+    const detail = typeof d.detail === "string" ? d.detail : d.detail?.message ?? d.message ?? ""
+    throw new Error(`ElevenLabs: ${detail || "HTTP " + res.status}`)
+  }
+  return { conversationId: d.conversation_id ?? null }
+}
+
+// ---- Scheduled calls ----
+// attempt: 1 when scheduled from the dashboard, then +1 at each rescheduling
+// days: opening days (see normalizeDays), absent = every day
+// retry: false = never rescheduled on voicemail (↻ button off), absent = retry on
+export type ScheduledCall = { id: string; to: string; mission: string; tag?: string | null; at: string; createdAt: string; attempt?: number; days?: string; retry?: false }
+
+export async function schedule(
+  to: string, mission: string, at: Date, tag: string | null = null,
+  o: { attempt?: number; id?: string; days?: string | null; retry?: boolean } = {},
+): Promise<ScheduledCall> {
+  const attempt = o.attempt ?? 1
+  const p: ScheduledCall = {
+    id: o.id ?? crypto.randomUUID(), to, mission, tag, at: at.toISOString(), createdAt: new Date().toISOString(),
+    ...(attempt > 1 ? { attempt } : {}), ...(o.days ? { days: o.days } : {}),
+    ...(o.retry === false ? { retry: false as const } : {}),
+  }
+  await store().setJSON(`scheduled/${p.id}`, p)
+  return p
+}
+
+export async function listScheduled(): Promise<ScheduledCall[]> {
+  const { blobs } = await store().list({ prefix: "scheduled/" })
+  const all = await Promise.all(blobs.map((b) => store().get(b.key, { type: "json" })))
+  return (all.filter(Boolean) as ScheduledCall[]).sort((a, b) => a.at.localeCompare(b.at))
+}
+
+export async function cancel(id: string) {
+  await store().delete(`scheduled/${id}`)
+}
+
+// Called by the scheduled function: places the calls that are due
+export async function placeDueCalls(now = new Date()) {
+  const due = (await listScheduled()).filter((p) => new Date(p.at) <= now)
+  const results: { id: string; ok: boolean; error?: string }[] = []
+  for (const p of due) {
+    await cancel(p.id) // removed first: never placed twice
+    try {
+      const { conversationId } = await placeCall(p.to, p.mission, p.tag ?? null, { attempt: p.attempt ?? 1, days: p.days ?? null })
+      results.push({ id: p.id, ok: true })
+      // Tracked until the call ends: rescheduled if it reaches voicemail
+      if (conversationId) await store().setJSON(`tracking/${conversationId}`, { ...p, launchedAt: now.toISOString() })
+    } catch (e: any) {
+      results.push({ id: p.id, ok: false, error: String(e?.message ?? e) })
+      await store().setJSON(`failed/${p.id}`, { ...p, error: String(e?.message ?? e), failedAt: now.toISOString() })
+    }
+  }
+  return results
+}
+
+export async function listFailed(): Promise<(ScheduledCall & { error: string })[]> {
+  const { blobs } = await store().list({ prefix: "failed/" })
+  return (await Promise.all(blobs.map((b) => store().get(b.key, { type: "json" })))).filter(Boolean)
+}
+
+export async function forgetFailed(id: string) {
+  await store().delete(`failed/${id}`)
+}
+
+// ---- Voicemail: rescheduled on the next open day, same local time ----
+const tzOffset = (d: Date) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
+    timeZone: timeZone(), hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
+  }).formatToParts(d).map((x) => [x.type, x.value]))
+  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(d.getTime() / 1000) * 1000
+}
+
+// Local day of the week, ISO: 1 = Monday … 7 = Sunday
+export const localWeekday = (d: Date) => new Date(d.getTime() + tzOffset(d)).getUTCDay() || 7
+
+// Same local time on a following day (daylight saving changes included): the next open day
+// (every day if days is empty), always in the future
+export function nextDaySameTime(at: Date, now = new Date(), days: string | null = null): Date {
+  let d = new Date(at.getTime())
+  do {
+    const local = d.getTime() + tzOffset(d) + 86_400_000 // local time "seen as UTC", +1 day
+    let r = local - tzOffset(new Date(local))
+    r = local - tzOffset(new Date(r))
+    d = new Date(r)
+  } while (d.getTime() < now.getTime() + 60_000 || (days ? !days.includes(String(localWeekday(d))) : false))
+  return d
+}
+
+// Stable ID (UUID format): the same voicemail is never rescheduled twice
+const retryId = (conversationId: string) =>
+  createHash("sha256").update("retry:" + conversationId).digest("hex").slice(0, 32).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5")
+
+const TRACKING_MAX_MS = 2 * 86_400_000 // conversation not found or never finished: tracking dropped after 2 days
+
+// Called by the scheduled function. detail(id): ElevenLabs conversation (or null if unavailable).
+// Call ended on voicemail → rescheduled (except at the last attempt or with retry off); otherwise tracking stops.
+export async function handleVoicemails(
+  detail: (id: string) => Promise<any>,
+  isVoicemail: (d: any) => boolean,
+  running: string[],
+  now = new Date(),
+) {
+  const { blobs } = await store().list({ prefix: "tracking/" })
+  const rescheduled: { id: string; attempt: number; at: string }[] = []
+  for (const b of blobs) {
+    const s = await store().get(b.key, { type: "json" })
+    const conv = b.key.slice("tracking/".length)
+    if (!s) { await store().delete(b.key); continue }
+    let d: any = null
+    try { d = await detail(conv) } catch { /* retried on the next run */ }
+    if (!d || running.includes(d?.status)) {
+      if (now.getTime() - new Date(s.launchedAt).getTime() > TRACKING_MAX_MS) await store().delete(b.key)
+      continue
+    }
+    const attempt = (s.attempt ?? 1) + 1
+    if (s.retry !== false && isVoicemail(d) && attempt <= MAX_ATTEMPTS) {
+      const at = nextDaySameTime(new Date(s.at), now, s.days ?? null)
+      await schedule(s.to, s.mission, at, s.tag ?? null, { attempt, id: retryId(conv), days: s.days ?? null })
+      rescheduled.push({ id: conv, attempt, at: at.toISOString() })
+    }
+    await store().delete(b.key)
+  }
+  return rescheduled
+}

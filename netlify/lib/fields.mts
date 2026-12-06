@@ -1,0 +1,64 @@
+// ElevenLabs data collection fields (data_collection_results), shared by /api/usage, the call log and notifications.
+// The agent fills one field, "result" (one short line). Other fields keep their readable id,
+// otherwise the start of their description.
+
+// Older agents name the field "resultat" (French): read as "result"
+const ALIASES: Record<string, string> = { resultat: "result" }
+
+export function fieldName(key: string, item: any): string {
+  const ids = [item?.name, item?.data_collection_id, key].filter(Boolean).map(String)
+  const readable = ids.find((id) => /^[a-z][a-z_]*$/.test(id) && !id.startsWith("aitem"))
+  if (readable) return ALIASES[readable] ?? readable
+  const desc = String(item?.json_schema?.description ?? "")
+  if (/^(call result|résultat de l'appel)/i.test(desc)) return "result"
+  const short = desc.split(/[.:;(]/)[0].trim().split(/\s+/).slice(0, 4).join(" ").toLowerCase()
+  return short || "info"
+}
+
+export function extractFields(dc: Record<string, any>): Record<string, string> {
+  const fields: Record<string, string> = {}
+  for (const k of Object.keys(dc ?? {})) {
+    const raw = dc[k]?.value
+    if (raw == null) continue
+    const v = String(raw).trim()
+    if (v === "" || v.toLowerCase() === "null") continue
+    const name = fieldName(k, dc[k])
+    fields[name] = fields[name] ? `${fields[name]}\n${v}` : v
+  }
+  return fields
+}
+
+// Failure read from "result": ElevenLabs' evaluation (call_successful) often marks as "success"
+// a call that reached voicemail, got no answer or was cut off. We look at the first item (before "·"),
+// where the agent writes the reason for the failure. Same rule in public/app.js (resultFailure).
+// Patterns in French and English.
+export const RE_VOICEMAIL = /r.?.?pondeur|messagerie|bo[iî]te vocale|serveur vocal|message vocal|voicemail|voice mail|answering machine|automated (menu|system)/i
+export const RE_NOT_REACHED = /pas de r.?.?ponse|sans r.?.?ponse|aucune r.?.?ponse|ne r.?.?pond pas|n'a pas r.?.?pondu|injoignable|interrompu|appel coup|communication coup|ligne coup|raccroch|ligne occup|^occup|[ée]chec|faux num|num.?.?ro (non attribu|invalide|erron|inexistant)|personne n'a d.?.?croch|pas d.?.?croch|no answer|no response|not answer|didn'?t answer|unreachable|interrupted|call (dropped|cut)|hung up|line busy|^busy|failed|wrong number|number (not in service|invalid|disconnected)|nobody picked up|no one picked up/i
+
+export type Failure = "voicemail" | "not_reached"
+
+export function resultFailure(result: unknown): Failure | null {
+  const first = String(result ?? "").split(/·|\n/)[0].trim()
+  if (!first || first.length > 80) return null
+  if (RE_VOICEMAIL.test(first)) return "voicemail"
+  if (RE_NOT_REACHED.test(first)) return "not_reached"
+  return null
+}
+
+// Voicemail or automated system: Twilio result "voicemail", "Voicemail detection" tool
+// triggered by the agent (it also hangs up on "press 1" menus and repeated messages),
+// or a "result" that says so.
+export function isVoicemail(d: any): boolean {
+  if (d?.metadata?.phone_call?.call_result === "voicemail") return true
+  if (/voicemail/i.test(String(d?.metadata?.termination_reason ?? ""))) return true
+  const turns = Array.isArray(d?.transcript) ? d.transcript : []
+  if (turns.some((t: any) => (t?.tool_calls ?? []).some((c: any) => /voicemail/i.test(String(c?.tool_name ?? ""))))) return true
+  return resultFailure(extractFields(d?.analysis?.data_collection_results ?? {}).result) === "voicemail"
+}
+
+// Dynamic variable sent with the call (older calls used French names: essai, jours)
+const LEGACY_VARS: Record<string, string> = { attempt: "essai", days: "jours" }
+export function dynamicVar(d: any, name: string): unknown {
+  const v = d?.conversation_initiation_client_data?.dynamic_variables ?? {}
+  return v[name] ?? (LEGACY_VARS[name] ? v[LEGACY_VARS[name]] : undefined)
+}

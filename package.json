@@ -1,0 +1,17 @@
+{
+  "name": "voice-agent-dashboard",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "tsx tests/usage.test.mts && tsx tests/log.test.mts && tsx tests/call.test.mts && tsx tests/push.test.mts && tsx tests/audio.test.mts"
+  },
+  "devDependencies": {
+    "@netlify/functions": "^4.0.0",
+    "@types/web-push": "^3.6.4",
+    "tsx": "^4.19.0"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^11.1.12",
+    "web-push": "^3.6.7"
+  }
+}

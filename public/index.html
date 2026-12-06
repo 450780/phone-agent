@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fafaf8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Voice agent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<meta name="robots" content="noindex, nofollow">
+<title>Voice agent</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<!-- Texts are in English; public/i18n.js translates every element marked data-i18n* (LANGUAGE setting). -->
+<main>
+  <form id="login" class="hidden">
+    <h1 data-i18n="credits">Credits</h1>
+    <input id="pw" type="password" autocomplete="current-password" placeholder="Password" data-i18n-placeholder="password" required>
+    <button type="submit" data-i18n="open">Open</button>
+    <p id="login-err" class="err hidden"></p>
+  </form>
+
+  <section id="app" class="hidden">
+    <header>
+      <div class="tools"><button class="link bell hidden" id="bell" title="Turn on end-of-call notifications" aria-label="Turn on notifications" data-i18n-aria="bellAria" aria-pressed="false"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path class="bell-body" d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg></button><button class="link" id="refresh" title="Refresh" aria-label="Refresh" data-i18n-title="refresh" data-i18n-aria="refresh">↻ <span id="updated"></span></button></div>
+    </header>
+
+    <form id="call" class="call" novalidate>
+      <h2 class="call-title"><button type="button" class="collapse" aria-expanded="true" aria-controls="call-body">Agent</button></h2>
+      <div id="call-body" class="call-body">
+      <div class="tags" id="tags" role="group" aria-label="Call tag (optional)" data-i18n-aria="tagsAria"><button type="button" id="tag-other" class="tag-other" aria-pressed="false" title="Custom tag" data-i18n-title="customTag" data-i18n="other">+ Other</button><input id="tag-input" class="hidden" type="text" maxlength="24" autocomplete="off" enterkeyhint="done" placeholder="Tag" aria-label="Custom tag" data-i18n-aria="customTag"></div>
+      <div class="field">
+        <div class="field-head"><label for="call-to" data-i18n="number">Number</label><span class="field-tools"><button type="button" class="clear hidden" data-target="call-to" title="Clear" aria-label="Clear" data-i18n-title="clear" data-i18n-aria="clear"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 19.5 3.8 14.8a1.5 1.5 0 0 1 0-2.1L12.7 3.8a1.5 1.5 0 0 1 2.1 0l5.4 5.4a1.5 1.5 0 0 1 0 2.1l-8.3 8.2"/><line x1="8.3" y1="8.2" x2="15.8" y2="15.7"/><line x1="8.5" y1="19.5" x2="20" y2="19.5"/></svg></button><button type="button" class="link paste" data-target="call-to" data-i18n="paste">Paste</button></span></div>
+        <input id="call-to" type="tel" autocomplete="off" placeholder="01 99 00 12 34" required>
+      </div>
+      <div class="field">
+        <div class="field-head">
+          <label for="call-mission">Mission</label>
+          <span class="field-tools"><button type="button" class="clear hidden" data-target="call-mission" title="Clear" aria-label="Clear" data-i18n-title="clear" data-i18n-aria="clear"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 19.5 3.8 14.8a1.5 1.5 0 0 1 0-2.1L12.7 3.8a1.5 1.5 0 0 1 2.1 0l5.4 5.4a1.5 1.5 0 0 1 0 2.1l-8.3 8.2"/><line x1="8.3" y1="8.2" x2="15.8" y2="15.7"/><line x1="8.5" y1="19.5" x2="20" y2="19.5"/></svg></button><button type="button" class="link paste" data-target="call-mission" data-i18n="paste">Paste</button></span>
+        </div>
+        <textarea id="call-mission" autocomplete="off" rows="6" maxlength="4000" required placeholder="Describe your call to Claude, in your call-missions project, and paste here the mission it writes." data-i18n-placeholder="missionPlaceholder"></textarea>
+      </div>
+      <div class="call-foot">
+        <div class="when">
+          <label><input type="radio" name="when" value="now" checked> <span data-i18n="now">Now</span></label>
+          <label><input type="radio" name="when" value="later"> <span data-i18n="schedule">Schedule</span></label>
+          <input id="call-at" type="datetime-local" class="hidden" aria-label="Call date and time" data-i18n-aria="callAt">
+          <div id="days" class="days hidden" role="group" aria-label="Opening days (voicemail retry)" data-i18n-aria="daysAria"><button type="button" aria-pressed="true" data-j="1"></button><button type="button" aria-pressed="true" data-j="2"></button><button type="button" aria-pressed="true" data-j="3"></button><button type="button" aria-pressed="true" data-j="4"></button><button type="button" aria-pressed="true" data-j="5"></button><button type="button" aria-pressed="true" data-j="6"></button><button type="button" aria-pressed="true" data-j="7"></button><button type="button" id="retry" class="retry" aria-pressed="true" title="Retry on voicemail" aria-label="Retry on voicemail" data-i18n-title="retryVoicemail" data-i18n-aria="retryVoicemail">↻</button><button type="button" id="days-info" class="info" aria-expanded="false" aria-controls="days-help" title="How it works" aria-label="How scheduling works" data-i18n-title="howTitle" data-i18n-aria="howAria">ⓘ</button><div id="days-help" class="days-help hidden" data-i18n-html="daysHelp"></div></div>
+        </div>
+        <button type="submit" id="call-btn" data-i18n="call">Call</button>
+      </div>
+      <p id="call-msg" class="muted hidden"></p>
+      </div>
+    </form>
+
+    <div class="log-head" id="log-head">
+      <h2 class="log-title"><button type="button" class="collapse" aria-expanded="true" aria-controls="log-body log-filters" data-i18n="log">Log</button></h2>
+      <div class="filters" id="log-filters" role="group" aria-label="Filter the log" data-i18n-aria="filterAria">
+        <button type="button" data-f="all" class="on" data-i18n="all">All</button><button type="button" data-f="ok" data-i18n="succeeded">Succeeded</button><button type="button" data-f="ko" data-i18n="failures">Failures</button><button type="button" data-f="scheduled" id="f-scheduled" data-i18n="scheduled">Scheduled</button>
+      </div>
+    </div>
+    <div id="log-body">
+    <table id="pending-table" class="hidden">
+      <colgroup><col class="c-when"><col class="c-tag"><col><col class="c-right"></colgroup>
+      <tbody id="pending"></tbody>
+    </table>
+    <p id="pending-empty" class="muted hidden" data-i18n="noScheduled">No scheduled call.</p>
+    <div id="log">
+      <table>
+        <colgroup><col class="c-when"><col class="c-tag"><col><col class="c-right"></colgroup>
+        <tbody id="rows"></tbody>
+      </table>
+      <p class="more"><button class="link hidden" id="more" data-i18n="more">Show more</button><span class="err hidden" id="calls-err"></span></p>
+    </div>
+    </div>
+
+    <!-- Credits: one virtual card per service -->
+    <h2 class="cred-title"><button type="button" class="collapse" aria-expanded="true" aria-controls="credits" data-i18n="credits">Credits</button></h2>
+    <section class="credits" id="credits" aria-label="Credits left" data-i18n-aria="creditsAria">
+      <div class="cred" id="el-mini">
+        <img class="card" src="/cards/elevenlabs.png" width="48" height="30" alt="">
+        <span class="cred-txt"><span class="svc">ElevenLabs</span><span class="val"><b id="el-big">–</b><span class="meter" id="el-meter"><i></i><span><i></i></span></span></span><span class="cap hidden"></span><span class="err hidden" id="el-err"></span></span>
+      </div>
+      <div class="cred" id="tw-mini">
+        <img class="card" src="/cards/twilio.png" width="48" height="30" alt="">
+        <span class="cred-txt"><span class="svc">Twilio</span><span class="val"><b id="tw-big">–</b><span class="meter" id="tw-meter"><i></i><span><i></i></span></span></span><span class="cap hidden"></span><span class="err hidden" id="tw-err"></span></span>
+      </div>
+    </section>
+
+    <!-- The 4 AI models, one row each: icon, model name, type -->
+    <h2 class="pipe-title"><button type="button" class="collapse" aria-expanded="true" aria-controls="pipe-body">Pipeline</button></h2>
+    <div id="pipe-body">
+    <div class="models" aria-label="AI models used" data-i18n-aria="modelsAria">
+      <a class="m" id="m-claude" href="https://claude.ai/projects" target="_blank" rel="noopener" title="Writing missions: open Claude Projects" data-i18n-title="claudeTitle">
+        <span class="ic"><svg viewBox="0 0 32 32" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 4l6 6-14 14-8 2 2-8z"/><line x1="18" y1="8" x2="24" y2="14"/><line class="acc" x1="6" y1="29" x2="16" y2="29"/></svg></span>
+        <span class="nm" id="m-claude-nm">Claude Opus 5.5</span><span class="ty">LLM · mission</span>
+      </a>
+      <div class="pair" id="pair">
+      <a class="m" id="m-llm" href="https://elevenlabs.io/app/agents" target="_blank" rel="noopener" title="Conversation: open the agent in ElevenLabs" data-i18n-title="llmTitle">
+        <span class="ic"><svg class="bot" viewBox="0 0 32 32" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="16" y1="7" x2="16" y2="4.5"/><circle class="bot-spark" cx="16" cy="3.2" r="1.6" stroke="none"/><rect x="7" y="7" width="18" height="15" rx="6"/><rect x="4" y="11.5" width="3" height="6" rx="1.5"/><rect x="25" y="11.5" width="3" height="6" rx="1.5"/><path d="M5.5 17.5v3.5a3 3 0 0 0 3 3h3.5"/><circle cx="12.5" cy="13.5" r="1.4" fill="currentColor" stroke="none"/><path d="M18 14q1.6-1.6 3.2 0"/><path d="M13 18q3 2.4 6 0"/></svg></span>
+        <span class="nm" id="m-llm-nm">–</span><span class="ty alone" id="m-llm-ty">LLM · conversation</span>
+      </a>
+      <button type="button" class="link prompt-btn hidden" id="prompt-btn" aria-expanded="false" aria-controls="prompt-sys" data-i18n="systemPrompt">System prompt</button>
+      <a class="m" id="m-tts" href="https://artificialanalysis.ai/text-to-speech/models" target="_blank" rel="noopener">
+        <span class="ic"><svg viewBox="0 0 32 32" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h13M9.5 7v18"/><path d="M19.5 11.5q3 4.5 0 9"/><path class="acc" d="M24 8q6 8 0 16"/></svg></span>
+        <span class="nm"><span id="m-tts-nm">–</span><sup class="rank" title="Text-to-speech benchmark rank" data-i18n-title="ttsRank">2</sup></span><span class="ty" id="m-tts-ty">TTS · voice</span>
+      </a>
+      <!-- Discreet frame around LLM ⇄ TTS; the round button on the right switches to the Realtime alternative (not active) -->
+      <div class="frame" id="frame" aria-hidden="true"></div>
+      <a class="rt" id="m-rt" href="https://artificialanalysis.ai/speech-to-speech" target="_blank" rel="noopener" title="Speech-to-speech ranking (Artificial Analysis)" data-i18n-title="rtTitle"><svg viewBox="0 0 32 32" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="16" cy="16" r="13" stroke-dasharray="3 3.5"/><line x1="10" y1="14" x2="10" y2="18"/><line x1="13.5" y1="11" x2="13.5" y2="21"/><line x1="17" y1="13" x2="17" y2="19"/><line x1="20.5" y1="10" x2="20.5" y2="22"/><line x1="24" y1="14.5" x2="24" y2="17.5"/></svg><span>Eleven Realtime v1 Max<sup class="rank" title="Speech-to-speech benchmark rank" data-i18n-title="stsRank">8</sup></span></a>
+      <span class="ty rt-ty" aria-hidden="true">STS · speech-to-speech</span>
+      <button type="button" class="switch" id="switch" aria-pressed="false" title="Alternative not active: Eleven Realtime v1 Max" aria-label="Show the alternative not active: Eleven Realtime v1 Max" data-i18n-title="switchTitle" data-i18n-aria="switchAria"><svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13V3M2.5 5.5L5 3l2.5 2.5"/><path d="M11 3v10M8.5 10.5L11 13l2.5-2.5"/></svg></button>
+      </div>
+      <pre class="prompt-sys hidden" id="prompt-sys"></pre>
+      <a class="m" id="m-analysis" href="https://elevenlabs.io/app/agents" target="_blank" rel="noopener" title="Call summary: open the analysis in ElevenLabs" data-i18n-title="analysisTitle">
+        <span class="ic"><svg viewBox="0 0 32 32" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="20" height="24" rx="5"/><line x1="11" y1="11" x2="21" y2="11"/><line x1="11" y1="16" x2="21" y2="16"/><line class="acc" x1="11" y1="21" x2="16" y2="21"/></svg></span>
+        <span class="nm" id="m-analysis-nm">–</span><span class="ty" data-i18n="summaryType">LLM · summary</span>
+      </a>
+    </div>
+    <!-- Pipeline or speech-to-speech: pros (+) and cons (−), in small print -->
+    <p class="rank-legend" data-i18n="rankLegend">* benchmark rank</p>
+    <dl class="pipe-note"><dt>DeepSeek + V4 Turbo</dt><dd data-i18n="pipePlus">+ models of your choice, instructions and tools better followed</dd><dd data-i18n="pipeMinus">− slower, only hears text</dd><dt>Eleven Realtime</dt><dd data-i18n="rtPlus">+ faster and more natural, hears tone and music</dd><dd data-i18n="rtMinus">− fixed model, less reliable with instructions</dd></dl>
+    </div>
+  </section>
+</main>
+<script src="/i18n.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
