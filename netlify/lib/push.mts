@@ -5,7 +5,8 @@
 // Netlify variables: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY (entered by the owner).
 import webpush from "web-push"
 import { createHash } from "node:crypto"
-import { extractFields, dynamicVar, callState, RUNNING } from "./fields.mts"
+import { extractFields, dynamicVar, callState, goal, RUNNING } from "./fields.mts"
+export { goal }
 import { entryOf } from "./log.mts"
 import { t } from "./i18n.mts"
 import { blobStore, type Store } from "./store.mts"
@@ -110,20 +111,6 @@ export function callStatus(c: any, d: any): { ok: boolean | null; code: string; 
   const { code } = callState(entryOf(c, d))
   const shown = code === "none" || code === "running" ? "ended" : code
   return { ok: code === "success" ? true : shown === "ended" ? null : false, code: shown, label: t(shown) }
-}
-
-// GOAL section of the mission (as in the call log), otherwise its first line.
-// Accepts the English (GOAL / OBJECTIVE) and French (OBJECTIF) templates.
-const GOAL_RE = /^(GOAL|OBJECTIVE|OBJECTIF)\s*:\s*/i
-export function goal(m: string): string {
-  const ls = String(m ?? "").split("\n").map((l) => l.trim()).filter(Boolean)
-  if (!GOAL_RE.test(ls[0] || "")) return ls[0] || ""
-  const out = [ls[0].replace(GOAL_RE, "")]
-  for (const l of ls.slice(1)) {
-    if (/^[A-ZÀ-ÖØ-Þ0-9' ,/-]{3,}\s*:/.test(l)) break
-    out.push(l)
-  }
-  return out.join(" ")
 }
 
 const shorten = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s)

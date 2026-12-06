@@ -84,3 +84,19 @@ export function callState(e: CallState): { code: StatusCode; fromResult?: true }
   if (e.evaluation === "failure") return { code: "not_reached" }
   return { code: "none" }
 }
+
+// GOAL section of a mission (shown in the call log and the notifications): from the GOAL heading
+// to the next heading ("QUESTIONS:"…) or blank line, otherwise the first non-empty line.
+// Accepts the English (GOAL / OBJECTIVE) and French (OBJECTIF) templates.
+const GOAL_RE = /^(GOAL|OBJECTIVE|OBJECTIF)\s*:\s*/i
+export function goal(m: unknown): string {
+  const ls = String(m ?? "").split("\n").map((l) => l.trim())
+  while (ls.length && !ls[0]) ls.shift()
+  if (!GOAL_RE.test(ls[0] || "")) return ls[0] || ""
+  const out = [ls[0].replace(GOAL_RE, "")]
+  for (const l of ls.slice(1)) {
+    if (!l || /^[A-ZÀ-ÖØ-Þ0-9' ,/-]{3,}\s*:/.test(l)) break
+    out.push(l)
+  }
+  return out.filter(Boolean).join(" ")
+}

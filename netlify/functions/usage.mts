@@ -1,12 +1,13 @@
 import type { Config, Context } from "@netlify/functions"
-import { json, checkPassword } from "../lib/calls.mts"
+import { listPending } from "../lib/calls.mts"
 import { entryOf, readLog, readStoredAgent, writeStoredAgent, type CallEntry } from "../lib/log.mts"
 import { agentId, pageSettings } from "../lib/settings.mts"
 import { t } from "../lib/i18n.mts"
-import { callState } from "../lib/fields.mts"
-import { elevenLabs, conversationsUrl, conversationPath, twilioFromEnv, type TwilioGet } from "../lib/http.mts"
+import { callState, goal } from "../lib/fields.mts"
+import { json, checkPassword, elevenLabs, conversationsUrl, conversationPath, twilioFromEnv, type TwilioGet } from "../lib/http.mts"
 
-// GET /api/usage: credits, agent card, calls and page settings, in one response.
+// GET /api/usage: credits, agent card, calls, scheduled calls and page settings, in one response.
+// GET /api/usage?older=<Unix seconds>: next page of the call log only (calls started before that time).
 // Netlify variables (scope: Functions):
 //   DASHBOARD_PASSWORD   dashboard password
 //   ELEVENLABS_API_KEY   ElevenLabs API key (read access to User + ElevenAgents)
@@ -15,6 +16,7 @@ import { elevenLabs, conversationsUrl, conversationPath, twilioFromEnv, type Twi
 //   TWILIO_DEPOSIT       (optional) reference deposit in USD for the gauge, 20 by default
 
 const PAGE_SIZE = 10 // calls read live (the most recent); the rest comes from the call log
+const SENT = 200 // calls sent per response ("Show more" asks for the next ones)
 
 // In-memory cache (kept while the function instance stays warm).
 // Only final data is kept: detail of a finished call.
@@ -83,9 +85,7 @@ async function readAgentLive(apiKey: string, id: string) {
     : typeof prompt.llm === "string" && prompt.llm ? modelName(prompt.llm) : null
   // Analysis model: runs after the call (result field, criteria), platform_settings.analysis_llm
   const al = a?.platform_settings?.analysis_llm
-  const analysis = typeof al === "string" && al
-    ? al.split(/[-_]/).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ")
-    : null
+  const analysis = typeof al === "string" && al ? modelName(al) : null
   // Text-to-speech model: conversation_config.tts.model_id, only in Custom mode
   // (in Realtime, the speech-to-speech model speaks itself: no separate TTS)
   const tm = cfg.tts?.model_id
@@ -161,9 +161,33 @@ const rejected = (message: string) => {
   return p
 }
 
+// Call as sent to the page: status computed here (callState), so the page has no copy of the rule;
+// goal of the mission computed here too (same rule as the notifications)
+type Price = { linePrice: number | null; lineCurrency: string | null }
+const priceOf = (f: CallEntry): Price => ({ linePrice: f.linePrice ?? null, lineCurrency: f.linePrice != null ? f.lineCurrency ?? "USD" : null })
+function output(f: CallEntry, price: Price) {
+  const { callSid, priceCheck, noPrice, ...rest } = f
+  const { code, fromResult } = callState(f)
+  return {
+    ...rest, ...(f.mission ? { goal: goal(f.mission) } : {}), state: code, ...(fromResult ? { fromResult } : {}),
+    hasLine: Boolean(callSid), ...price,
+  }
+}
+
 export default async (req: Request, context?: Context) => {
   const denied = checkPassword(req)
   if (denied) return denied
+
+  // Next page of the call log: read from Blobs only, no external request
+  const older = Number(new URL(req.url).searchParams.get("older"))
+  if (older > 0) {
+    try {
+      const rest = (await readLog()).filter((f) => f.start != null && f.start < older)
+      return json({ calls: rest.slice(0, SENT).map((f) => output(f, priceOf(f))), more: rest.length > SENT })
+    } catch (e: any) {
+      return json({ error: String(e?.message ?? e) }, 502)
+    }
+  }
 
   const elKey = Netlify.env.get("ELEVENLABS_API_KEY")
   const tw = twilioFromEnv()
@@ -176,12 +200,13 @@ export default async (req: Request, context?: Context) => {
   logP.catch(() => {})
 
   const noKey = () => rejected(t("missingVar", "ELEVENLABS_API_KEY"))
-  const [callsR, logR, subR, twR, agentR] = await Promise.allSettled([
+  const [callsR, logR, subR, twR, agentR, pendingR] = await Promise.allSettled([
     elKey ? getCalls(elKey, logP) : noKey(),
     logP,
     elKey ? getSubscription(elKey) : noKey(),
     tw ? getTwilio(tw) : rejected(t("twilioMissing")),
     !elKey ? noKey() : !agent ? rejected(t("missingVar", "ELEVENLABS_AGENT_ID")) : getAgent(elKey, agent, background),
+    listPending(),
   ])
 
   // Merge: calls read live come first; the log brings the whole history and the prices
@@ -190,17 +215,7 @@ export default async (req: Request, context?: Context) => {
   const byId = new Map(log.map((f) => [f.id, f]))
   const live = callsR.status === "fulfilled" ? callsR.value : []
   const liveIds = new Set(live.map((f) => f.id))
-  // Status computed here (callState), so the page has no copy of the rule
-  const output = (f: CallEntry, price: { linePrice: number | null; lineCurrency: string | null }) => {
-    const { callSid, priceCheck, noPrice, ...rest } = f
-    const { code, fromResult } = callState(f)
-    return {
-      ...rest, state: code, ...(fromResult ? { fromResult } : {}),
-      hasLine: Boolean(callSid), linePrice: price.linePrice ?? null, lineCurrency: price.lineCurrency ?? null,
-    }
-  }
-  const priceOf = (f: CallEntry) => ({ linePrice: f.linePrice ?? null, lineCurrency: f.linePrice != null ? f.lineCurrency ?? "USD" : null })
-  const calls = [
+  const all = [
     ...live.map((f) => output(f, priceOf(byId.get(f.id) ?? f))),
     ...log.filter((f) => !liveIds.has(f.id)).map((f) => output(f, priceOf(f))),
   ].sort((a, b) => (b.start ?? 9e12) - (a.start ?? 9e12)) // no date (running): first
@@ -208,11 +223,14 @@ export default async (req: Request, context?: Context) => {
   const fail = (r: PromiseRejectedResult) => ({ ok: false, error: String(r.reason?.message ?? r.reason) })
   const callsError = callsR.status === "rejected" ? fail(callsR).error : null
   if (logR.status === "rejected") console.log("Call log unreadable:", String(logR.reason?.message ?? logR.reason))
+  if (pendingR.status === "rejected") console.log("Scheduled calls unreadable:", String(pendingR.reason?.message ?? pendingR.reason))
   return json({
     fetchedAt: new Date().toISOString(),
     settings: pageSettings(),
-    calls,
+    calls: all.slice(0, SENT),
+    more: all.length > SENT,
     callsError,
+    pending: pendingR.status === "fulfilled" ? pendingR.value : null,
     elevenlabs: subR.status === "fulfilled" ? { ok: true, ...subR.value } : fail(subR as PromiseRejectedResult),
     agent: agentR.status === "fulfilled" ? { ok: true, ...agentR.value } : fail(agentR as PromiseRejectedResult),
     twilio: twR.status === "fulfilled" ? { ok: true, deposit, ...twR.value } : fail(twR as PromiseRejectedResult),

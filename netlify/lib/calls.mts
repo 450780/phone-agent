@@ -1,10 +1,11 @@
 // Shared by /api/call and the scheduled function: placing a call through the ElevenLabs agent,
 // storing scheduled calls, daily limit, voicemail retries.
-import { timingSafeEqual, createHash } from "node:crypto"
+import { createHash } from "node:crypto"
 import { agentId, phoneId, maxCallsPerDay, timeZone, TAG_RE } from "./settings.mts"
 import { t } from "./i18n.mts"
 import { blobStore, type Store } from "./store.mts"
 import { ELEVENLABS } from "./http.mts"
+import { goal } from "./fields.mts"
 
 export const MISSION_MAX = 4000
 export const MAX_ATTEMPTS = 10 // voicemail: rescheduled on the next open day up to the 10th attempt included
@@ -25,23 +26,6 @@ export function normalizeDays(raw: unknown): string | null | false {
   if (!/^[1-7]{1,7}$/.test(s)) return false
   const d = [...new Set(s)].sort().join("")
   return d === "1234567" ? null : d
-}
-
-export const json = (body: unknown, status = 200) =>
-  Response.json(body, { status, headers: { "cache-control": "no-store" } })
-
-export function samePassword(given: string, expected: string): boolean {
-  const a = createHash("sha256").update(given).digest()
-  const b = createHash("sha256").update(expected).digest()
-  return timingSafeEqual(a, b)
-}
-
-// Password check shared by every route: null if OK, otherwise the error response
-export function checkPassword(req: Request): Response | null {
-  const expected = Netlify.env.get("DASHBOARD_PASSWORD")
-  if (!expected) return json({ error: t("missingVar", "DASHBOARD_PASSWORD") }, 500)
-  if (!samePassword(req.headers.get("x-dashboard-password") ?? "", expected)) return json({ error: t("wrongPassword") }, 401)
-  return null
 }
 
 // Netlify Blobs storage (replaceable in tests)
@@ -70,13 +54,19 @@ export function config() {
 
 const localDay = (d = new Date()) => d.toLocaleDateString("sv-SE", { timeZone: timeZone() })
 
-// Daily limit: counts the calls placed today (local time)
+// Daily limit: counts the calls placed today (local time).
+// Conditional write (ETag): two calls placed at the same moment can never both take the last slot.
 export async function reserveQuota(max: number): Promise<boolean> {
   const k = `counter/${localDay()}`
-  const n = Number((await store().get(k, { type: "json" }))?.count ?? 0)
-  if (n >= max) return false
-  await store().setJSON(k, { count: n + 1 })
-  return true
+  const s = store()
+  for (let i = 0; i < 5; i++) {
+    const cur = s.getWithMetadata ? await s.getWithMetadata(k, { type: "json" }) : { data: await s.get(k, { type: "json" }) }
+    const n = Number(cur?.data?.count ?? 0)
+    if (n >= max) return false
+    const r = await s.setJSON(k, { count: n + 1 }, cur?.etag ? { onlyIfMatch: cur.etag } : { onlyIfNew: true })
+    if (!r || r.modified !== false) return true // written (or store without conditional writes)
+  }
+  throw new Error(t("busyRetry"))
 }
 
 // Places the call. Returns the conversation ID (link to the transcript).
@@ -166,6 +156,13 @@ export async function placeDueCalls(now = new Date()) {
 export async function listFailed(): Promise<(ScheduledCall & { error: string })[]> {
   const { blobs } = await store().list({ prefix: "failed/" })
   return (await Promise.all(blobs.map((b) => store().get(b.key, { type: "json" })))).filter(Boolean)
+}
+
+// Scheduled + failed calls, as sent to the page (with the goal of each mission)
+export async function listPending() {
+  const [scheduled, failed] = await Promise.all([listScheduled(), listFailed()])
+  const withGoal = <T extends { mission: string }>(p: T) => ({ ...p, goal: goal(p.mission) })
+  return { scheduled: scheduled.map(withGoal), failed: failed.map(withGoal) }
 }
 
 export async function forgetFailed(id: string) {

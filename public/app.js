@@ -32,7 +32,8 @@ const memo = {
   },
 };
 let password = store.get();
-let allCalls = []; // whole history (log + recent calls), newest first
+let allCalls = []; // calls received (log + recent calls), newest first
+let hasMore = false; // older calls left on the server ("Show more" asks for them)
 const STEP = 30; // rows shown, then "Show more" adds 30 more
 let shown = STEP;
 let filter = "all";
@@ -66,9 +67,9 @@ function showLogin(msg) {
 
 function signOut() { store.clear(); password = null; showLogin(t("wrongPassword")); }
 
-async function api() {
+async function api(qs = "") {
   let res;
-  try { res = await fetch("/api/usage", { headers: { "x-dashboard-password": password || "" }, cache: "no-store" }); }
+  try { res = await fetch("/api/usage" + qs, { headers: { "x-dashboard-password": password || "" }, cache: "no-store" }); }
   catch { $("updated").textContent = t("offline"); return null; }
   if (res.status === 401) { signOut(); return null; }
   const d = await res.json().catch(() => ({}));
@@ -90,20 +91,8 @@ function tel(n) {
   return m ? ("0" + m[1]).replace(/(\d{2})(?=\d)/g, "$1 ") : n;
 }
 
-// Full goal: the GOAL section up to the next heading ("QUESTIONS:"…),
-// otherwise the first non-empty line of the mission. English and French templates.
-const GOAL_RE = /^(GOAL|OBJECTIVE|OBJECTIF)\s*:\s*/i;
-function goal(m) {
-  const ls = m.split("\n").map((l) => l.trim());
-  while (ls.length && !ls[0]) ls.shift();
-  if (!GOAL_RE.test(ls[0] || "")) return ls[0] || "";
-  const out = [ls[0].replace(GOAL_RE, "")];
-  for (const l of ls.slice(1)) {
-    if (!l || /^[A-ZÀ-ÖØ-Þ0-9' ,/-]{3,}\s*:/.test(l)) break;
-    out.push(l);
-  }
-  return out.filter(Boolean).join(" ");
-}
+// Goal of the mission: computed by the server (goal in netlify/lib/fields.mts)
+const goalOf = (c) => c.goal || String(c.mission || "").trim().split("\n")[0];
 
 function row(c, i) {
   const [code, cls, fromResult] = status(c);
@@ -122,7 +111,7 @@ function row(c, i) {
   if (f.result) lines.push(`<strong>${esc(f.result)}</strong>`);
   Object.keys(f).filter((k) => k !== "result").forEach((k) => lines.push(`<span class="muted">${esc(cap(k.replace(/_/g, " ")))}:</span> ${esc(f[k])}`));
   const mission = c.mission
-    ? `<span class="mission">${esc(goal(c.mission))}</span><span class="mission-full">${esc(c.mission)}</span>`
+    ? `<span class="mission">${esc(goalOf(c))}</span><span class="mission-full">${esc(c.mission)}</span>`
     : "";
   const main = lines.length ? lines.join("<br>") : esc(c.title || c.agent || t("defaultCall"));
   const proof = c.id ? ` <a class="proof" href="https://elevenlabs.io/app/agents/history/${encodeURIComponent(c.id)}" target="_blank" rel="noopener" title="${esc(t("transcriptTitle"))}">↗</a>` : "";
@@ -152,6 +141,17 @@ const SILENCE = "data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfA
 const player = new Audio();
 const audioUrls = new Map(); // id → blob URL already downloaded
 const audioBlobs = new Map(); // id → MP3 already downloaded (to save it without asking again)
+const AUDIO_KEEP = 5; // recordings kept in memory, the oldest are freed
+function keepAudio(id, blob) {
+  audioBlobs.delete(id); audioBlobs.set(id, blob); // newest last
+  for (const old of [...audioBlobs.keys()]) {
+    if (audioBlobs.size <= AUDIO_KEEP) break;
+    if (old === playingId) continue; // the recording playing stays
+    audioBlobs.delete(old);
+    const url = audioUrls.get(old);
+    if (url) { URL.revokeObjectURL(url); audioUrls.delete(old); }
+  }
+}
 let playingId = null, loadingId = null, loadingP = null; // loadingP: % downloaded, null while the size is unknown
 const playBtn = (id) => {
   const on = id === playingId && !player.paused;
@@ -211,9 +211,9 @@ $("rows").addEventListener("click", async (e) => {
       const res = await fetchAudio(id);
       if (!res) return;
       const blob = await readWithProgress(res, id);
-      audioBlobs.set(id, blob);
       url = URL.createObjectURL(blob);
       audioUrls.set(id, url);
+      keepAudio(id, blob);
     }
     if (playingId !== id) return; // another call was chosen in the meantime
     player.src = url;
@@ -249,7 +249,7 @@ $("rows").addEventListener("click", async (e) => {
       const res = await fetchAudio(id);
       if (!res) return;
       blob = await res.blob();
-      audioBlobs.set(id, blob);
+      keepAudio(id, blob);
     }
     // iPhone app: share sheet ("Save to Files"); elsewhere: regular download
     const file = new File([blob], name, { type: blob.type || "audio/mpeg" });
@@ -357,7 +357,7 @@ function renderCalls(d) {
   const empty = filter === "all" ? t("noCalls") : t("noCallsFilter");
   $("rows").innerHTML = html || `<tr><td></td><td></td><td class="muted">${esc(empty)}</td><td></td></tr>`;
   if (loadingId) updateButtons(); // keeps the download ring after ↻
-  $("more").classList.toggle("hidden", kept.length <= shown);
+  $("more").classList.toggle("hidden", kept.length <= shown && !hasMore);
   $("calls-err").textContent = callsError;
   $("calls-err").classList.toggle("hidden", !callsError);
 }
@@ -472,7 +472,10 @@ function render(d) {
   } else { $("tw-err").textContent = tw.error; }
 
   allCalls = d.calls || [];
+  hasMore = !!d.more;
   renderCalls(d); // "Show more" already expanded stays expanded after ↻
+  // Scheduled calls come in the same response (GET /api/call only after a change)
+  if (d.pending) { lastPending = d.pending; renderPending(d.pending); }
   initBell();
   // Opened from a notification: scroll down to the log
   if (location.hash === "#log") { history.replaceState(null, "", "/"); showLog(); }
@@ -484,8 +487,23 @@ function showLog() {
   $("log-head").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-function more() {
+// "Show more": 30 more rows; older calls are asked from the server when needed (200 per request)
+let moreBusy = false;
+async function more() {
+  if (moreBusy) return;
   shown += STEP;
+  moreBusy = true;
+  try {
+    for (let n = 0; n < 3 && hasMore && allCalls.filter(keep).length < shown; n++) {
+      const starts = allCalls.map((c) => c.start).filter(Boolean);
+      if (!starts.length) break;
+      const d = await api(`?older=${Math.min(...starts)}`);
+      if (!d) break;
+      const ids = new Set(allCalls.map((c) => c.id));
+      allCalls = allCalls.concat((d.calls || []).filter((c) => !ids.has(c.id)));
+      hasMore = !!d.more;
+    }
+  } finally { moreBusy = false; }
   renderCalls();
 }
 
@@ -549,7 +567,7 @@ function renderPending(d) {
     return `<tr class="openable scheduled-row" tabindex="0" aria-expanded="false">
     <td class="date">${date}</td>
     ${tagCell(p.tag, p.attempt)}
-    <td><span class="mission">${esc(goal(m))}</span><span class="mission-full">${esc(m)}</span><div class="muted">${meta}</div></td>
+    <td><span class="mission">${esc(goalOf(p))}</span><span class="mission-full">${esc(m)}</span><div class="muted">${meta}</div></td>
     <td class="right"><div class="r"><button type="button" class="action" data-id="${esc(p.id)}">${esc(p.action)}</button></div></td>
   </tr>`;
   }).join("");
@@ -872,13 +890,13 @@ $("bell").addEventListener("click", async () => {
   } finally { b.disabled = false; }
 });
 
-$("login").addEventListener("submit", (e) => { e.preventDefault(); password = $("pw").value; store.set(password); load(); loadPending(); });
-$("refresh").addEventListener("click", () => { load(); loadPending(); });
+$("login").addEventListener("submit", (e) => { e.preventDefault(); password = $("pw").value; store.set(password); load(); });
+$("refresh").addEventListener("click", load); // credits, calls and scheduled calls in one request
 $("more").addEventListener("click", more);
 disarm();
 setBell(false);
 if (password) {
   const d = memo.get();
   if (d) { try { render(d); } catch { memo.clear(); } }
-  load(); loadPending();
+  load();
 } else showLogin();

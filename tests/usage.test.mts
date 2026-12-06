@@ -59,6 +59,18 @@ const memory = () => ({
 })
 log._setStoreFactory(memory)
 
+// Simulated "calls" store (scheduled and failed calls, sent with the response)
+const calls = await import("../netlify/lib/calls.mts")
+const callsMem = new Map<string, any>([
+  ["scheduled/s1", { id: "s1", to: "+33199001234", mission: "OBJECTIF : prendre rendez-vous\nQUESTIONS : quand ?", at: "2030-01-01T09:00:00.000Z", createdAt: "2026-01-01T00:00:00.000Z" }],
+])
+calls._setStoreFactory(() => ({
+  get: async (k: string) => structuredClone(callsMem.get(k) ?? null),
+  setJSON: async (k: string, v: unknown) => { callsMem.set(k, v) },
+  delete: async (k: string) => { callsMem.delete(k) },
+  list: async (o?: { prefix?: string }) => ({ blobs: [...callsMem.keys()].filter((k) => k.startsWith(o?.prefix ?? "")).map((key) => ({ key })) }),
+}))
+
 const { default: handler } = await import("../netlify/functions/usage.mts")
 const call = (pw: string, qs = "") => handler(new Request("http://x/api/usage" + qs, { headers: { "x-dashboard-password": pw } }))
 let ok = 0
@@ -102,6 +114,14 @@ await test("full response", async () => {
   assert.equal(c1.state, "success")
   assert.equal(c0.state, "success")
   assert.equal("fromResult" in c1, false)
+  // Goal computed by the server
+  assert.equal(c1.goal, "find out if the book is in stock 1. …") // up to the next heading (same rule as before on the page)
+  assert.equal("goal" in d.calls[0], false)
+  assert.equal(d.more, false)
+  // Scheduled calls in the same response (no second request)
+  assert.equal(d.pending.scheduled.length, 1)
+  assert.equal(d.pending.scheduled[0].goal, "prendre rendez-vous")
+  assert.deepEqual(d.pending.failed, [])
 })
 
 await test("cache: finished call not asked again, no Twilio price request", async () => {
@@ -191,6 +211,28 @@ await test("Custom mode: LLM + TTS model shown", async () => {
   assert.equal(d.agent.llm, "DeepSeek Flash 4.1")
   assert.equal(d.agent.tts, "V4 Turbo")
   customMode = false
+})
+
+await test("long history: 200 calls sent, the next ones with ?older=", async () => {
+  const saved = index
+  const many = Array.from({ length: 450 }, (_, i) => ({ ...saved.entries[0], id: "h" + i, start: 1700000000 - i * 60 }))
+  index = { entries: many }
+  hits.length = 0
+  const d = await (await call("secret")).json()
+  assert.equal(d.calls.length, 200)
+  assert.equal(d.more, true)
+  const last = d.calls[d.calls.length - 1].start
+  const p2 = await (await call("secret", `?older=${last}`)).json()
+  assert.equal(p2.calls.length, 200)
+  assert.ok(p2.calls.every((c: any) => c.start < last))
+  assert.equal(p2.more, true)
+  const p3 = await (await call("secret", `?older=${p2.calls[199].start}`)).json()
+  assert.equal(p3.more, false)
+  assert.equal(new Set([...d.calls, ...p2.calls, ...p3.calls].map((c: any) => c.id)).size, d.calls.length + p2.calls.length + p3.calls.length)
+  hits.length = 0
+  await call("secret", "?older=1700000000")
+  assert.equal(hits.length, 0) // next page: Blobs only, no external request
+  index = saved
 })
 
 console.log(`\n${ok} tests passed`)

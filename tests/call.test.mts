@@ -7,9 +7,18 @@ const env: Record<string, string> = { DASHBOARD_PASSWORD: "secret", ELEVENLABS_C
 
 const lib = await import("../netlify/lib/calls.mts")
 const mem = new Map<string, any>()
+const versions = new Map<string, number>() // simulated ETags (conditional writes)
+let version = 0
+const etag = (k: string) => `${versions.get(k) ?? 0}:${JSON.stringify(mem.get(k))}`
 lib._setStoreFactory(() => ({
   get: async (k: string) => (mem.has(k) ? structuredClone(mem.get(k)) : null),
-  setJSON: async (k: string, v: unknown) => { mem.set(k, structuredClone(v)) },
+  getWithMetadata: async (k: string) => (mem.has(k) ? { data: structuredClone(mem.get(k)), etag: etag(k) } : null),
+  setJSON: async (k: string, v: unknown, o?: { onlyIfMatch?: string; onlyIfNew?: boolean }) => {
+    if (o?.onlyIfNew && mem.has(k)) return { modified: false }
+    if (o?.onlyIfMatch && (!mem.has(k) || etag(k) !== o.onlyIfMatch)) return { modified: false }
+    mem.set(k, structuredClone(v)); versions.set(k, ++version)
+    return { modified: true }
+  },
   delete: async (k: string) => { mem.delete(k) },
   list: async (o?: { prefix?: string }) => ({ blobs: [...mem.keys()].filter((k) => k.startsWith(o?.prefix ?? "")).map((key) => ({ key })) }),
 }))
@@ -265,6 +274,15 @@ await test("retry off (↻ off): voicemail → nothing rescheduled", async () =>
   assert.deepEqual(await lib.handleVoicemails(async () => d, () => true, [], new Date(at.getTime() + 5 * 60e3)), [])
   assert.equal((await (await req("GET")).json()).scheduled.length, 0)
   assert.equal([...mem.keys()].some((k) => k.startsWith("tracking/")), false)
+})
+
+await test("daily limit: two calls at the same moment never both take the last slot", async () => {
+  for (const k of [...mem.keys()]) if (k.startsWith("counter/")) mem.delete(k)
+  assert.equal(await lib.reserveQuota(3), true)
+  assert.equal(await lib.reserveQuota(3), true)
+  const both = await Promise.all([lib.reserveQuota(3), lib.reserveQuota(3)])
+  assert.deepEqual(both.sort(), [false, true])
+  for (const k of [...mem.keys()]) if (k.startsWith("counter/")) mem.delete(k)
 })
 
 console.log(`\n${ok} tests passed`)

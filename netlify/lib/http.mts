@@ -1,5 +1,25 @@
-// HTTP helpers shared by the functions: JSON requests with a timeout, ElevenLabs and Twilio access.
+// HTTP helpers shared by the functions: JSON responses, password check,
+// JSON requests with a timeout, ElevenLabs and Twilio access.
+import { timingSafeEqual, createHash } from "node:crypto"
 import { t } from "./i18n.mts"
+
+// ---- Responses and password (every route) ----
+export const json = (body: unknown, status = 200) =>
+  Response.json(body, { status, headers: { "cache-control": "no-store" } })
+
+export function samePassword(given: string, expected: string): boolean {
+  const a = createHash("sha256").update(given).digest()
+  const b = createHash("sha256").update(expected).digest()
+  return timingSafeEqual(a, b)
+}
+
+// Password check shared by every route: null if OK, otherwise the error response
+export function checkPassword(req: Request): Response | null {
+  const expected = Netlify.env.get("DASHBOARD_PASSWORD")
+  if (!expected) return json({ error: t("missingVar", "DASHBOARD_PASSWORD") }, 500)
+  if (!samePassword(req.headers.get("x-dashboard-password") ?? "", expected)) return json({ error: t("wrongPassword") }, 401)
+  return null
+}
 
 export const TIMEOUT_MS = 5000 // maximum time per API request (Netlify stops a function at 10 s)
 

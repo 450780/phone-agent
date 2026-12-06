@@ -1,5 +1,5 @@
 import type { Config } from "@netlify/functions"
-import { json, checkPassword } from "../lib/calls.mts"
+import { json, checkPassword } from "../lib/http.mts"
 import { subscribe, publicKey, unsubscribe, notifyActivation, validateSubscription } from "../lib/push.mts"
 import { t } from "../lib/i18n.mts"
 

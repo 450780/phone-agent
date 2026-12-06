@@ -1,12 +1,12 @@
 import type { Config } from "@netlify/functions"
 import {
-  json, checkPassword, normalizeNumber, placeCall, schedule, listScheduled, cancel,
-  listFailed, forgetFailed, normalizeTag, normalizeDays, localWeekday, MISSION_MAX,
+  normalizeNumber, placeCall, schedule, cancel, forgetFailed, normalizeTag, normalizeDays, localWeekday, listPending, MISSION_MAX,
 } from "../lib/calls.mts"
+import { json, checkPassword } from "../lib/http.mts"
 import { t } from "../lib/i18n.mts"
 
 // /api/call
-//   GET              pending scheduled calls + scheduled calls that failed
+//   GET              pending scheduled calls + scheduled calls that failed (also sent by /api/usage)
 //   POST {to, mission, tag?, at?, days?, retry?} places the call now, or schedules it if "at" is in the future
 //                    (retry: false = no rescheduling on voicemail)
 //   DELETE ?id=…     cancels a scheduled call (or clears a failure)
@@ -18,8 +18,7 @@ export default async (req: Request) => {
 
   try {
     if (req.method === "GET") {
-      const [scheduled, failed] = await Promise.all([listScheduled(), listFailed()])
-      return json({ scheduled, failed })
+      return json(await listPending())
     }
 
     if (req.method === "DELETE") {
