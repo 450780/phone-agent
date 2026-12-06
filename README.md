@@ -6,11 +6,13 @@ The story behind it: [blog post](https://nicolas-dorriere.fr/blog/phone-agent-el
 
 ## Install
 
-Open [Claude Code](https://claude.com/claude-code) and type:
+Open Claude Code and type:
 
-> Install https://github.com/450780/phone-agent for me.
+```
+Install https://github.com/450780/phone-agent for me.
+```
 
-For Claude: follow [CLAUDE.md](CLAUDE.md).
+For Claude: follow CLAUDE.md.
 
 Claude does the rest and tells you when it needs you (creating accounts, typing your keys).
 
