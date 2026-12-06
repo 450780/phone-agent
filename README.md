@@ -4,6 +4,8 @@ An AI voice agent that makes phone calls for you, and a small dashboard to launc
 
 The whole thing is one static page and a handful of serverless functions on Netlify, with no server or database to maintain, and it runs for about €5 a month.
 
+On ElevenLabs, the free tier gives 10K credits (about 10 minutes of calls a month) and the $6 Starter plan gives 30K credits (about 30 minutes a month).
+
 The story behind it: [blog post](https://nicolas-dorriere.fr/blog/phone-agent-elevenlabs.html).
 
 ## Install
