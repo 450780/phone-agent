@@ -136,6 +136,18 @@ await test("schedule, list, due time, cancel", async () => {
   assert.equal((await (await req("GET")).json()).scheduled.length, 0)
 })
 
+await test("time budget passed: due call kept for the next run", async () => {
+  const at = new Date(Date.now() + 3600e3).toISOString()
+  const p = (await (await req("POST", { to: "0199001234", mission, at })).json()).scheduled
+  const later = new Date(Date.now() + 2 * 3600e3)
+  assert.deepEqual(await lib.placeDueCalls(later, Date.now() - 1), []) // deadline passed: nothing placed
+  assert.deepEqual((await (await req("GET")).json()).scheduled.map((x: any) => x.id), [p.id]) // still scheduled
+  sent.length = 0
+  assert.deepEqual(await lib.placeDueCalls(later), [{ id: p.id, ok: true }]) // next run
+  assert.equal(sent.length, 1)
+  sent.length = 0
+})
+
 await test("failed due call → kept and clearable", async () => {
   fail = true
   const at = new Date(Date.now() + 3600e3).toISOString()

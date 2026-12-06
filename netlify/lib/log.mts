@@ -65,10 +65,16 @@ export async function writeStoredAgent(a: { at: number; value: any }) {
 }
 
 // ---- Entry of a call (shared with /api/usage) ----
-// Mission sent to the agent ({{mission}} variable)
+// Mission sent to the agent ({{mission}} variable): only its start is kept in the log (light index).
+// The full text stays at ElevenLabs: fullMission() reads it again (GET /api/usage?mission=<id>).
+export const MISSION_PREVIEW = 300
 export function missionOf(d: any): string | null {
+  const m = fullMission(d)
+  return m ? m.slice(0, MISSION_PREVIEW) : null
+}
+export function fullMission(d: any): string | null {
   const m = dynamicVar(d, "mission")
-  return typeof m === "string" && m.trim() ? m.trim().slice(0, 300) : null
+  return typeof m === "string" && m.trim() ? m.trim() : null
 }
 
 // Tag chosen on the dashboard ("tag" dynamic variable)
@@ -117,7 +123,8 @@ export function entryOf(c: any, d: any): CallEntry {
 // ---- Scheduled update ----
 export type Snapshot = { conversations: any[]; details: Map<string, any> }
 
-export async function updateLog(): Promise<Snapshot & { added: number; prices: number }> {
+// deadline (ms): no new detail or price request after it (the rest waits for the next run)
+export async function updateLog(deadline = Infinity, priceDeadline = deadline): Promise<Snapshot & { added: number; prices: number }> {
   const key = Netlify.env.get("ELEVENLABS_API_KEY")
   if (!key) throw new Error(t("missingVar", "ELEVENLABS_API_KEY"))
   const el = elevenLabs(key)
@@ -146,6 +153,7 @@ export async function updateLog(): Promise<Snapshot & { added: number; prices: n
   const details = new Map<string, any>()
   const failures = new Set<string>()
   for (let i = 0; i < candidates.length; i += 5) {
+    if (Date.now() > deadline) break
     await Promise.all(candidates.slice(i, i + 5).map(async (c) => {
       const id = String(c.conversation_id)
       try {
@@ -169,7 +177,7 @@ export async function updateLog(): Promise<Snapshot & { added: number; prices: n
   // A call that never connected (busy, no answer…) has no price: no longer looked for.
   let prices = 0, checked = 0
   const tw = twilioFromEnv()
-  if (tw) {
+  if (tw && Date.now() <= priceDeadline) {
     const now = Date.now() / 1000
     const noPrice = j.entries.filter((f) => {
       if (!f.callSid || f.linePrice != null || f.noPrice || (f.start ?? 0) <= now - PRICE_DAYS * 86400) return false

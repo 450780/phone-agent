@@ -3,12 +3,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "tsx tests/usage.test.mts && tsx tests/log.test.mts && tsx tests/call.test.mts && tsx tests/push.test.mts && tsx tests/audio.test.mts"
+    "typecheck": "tsc -p .",
+    "test": "tsx tests/usage.test.mts && tsx tests/log.test.mts && tsx tests/call.test.mts && tsx tests/push.test.mts && tsx tests/audio.test.mts",
+    "check": "npm run typecheck && npm test"
   },
   "devDependencies": {
     "@netlify/functions": "^4.0.0",
+    "@types/node": "^26.6.11",
     "@types/web-push": "^3.6.4",
-    "tsx": "^4.19.0"
+    "tsx": "^4.19.0",
+    "typescript": "^5.9.3"
   },
   "dependencies": {
     "@netlify/blobs": "^11.1.12",

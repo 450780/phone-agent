@@ -62,10 +62,10 @@ If you use [Claude in Chrome](https://claude.com/chrome), Claude can do most of 
 
 ```
 npm install
-npm test
+npm run check
 ```
 
-The tests simulate ElevenLabs, Twilio and Netlify Blobs: no real call is made.
+`npm run check` runs the TypeScript check and the tests. The tests simulate ElevenLabs, Twilio and Netlify Blobs: no real call is made. Netlify runs the same command on every push: if it fails, the deploy is stopped.
 
 ## Costs
 

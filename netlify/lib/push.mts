@@ -136,7 +136,8 @@ export function message(c: any, d: any): Notif {
 
 // ---- Scheduled check ----
 // snapshot: list and details already read by the call log update (avoids asking again)
-export async function notifyEndedCalls(snapshot?: { conversations: any[]; details: Map<string, any> }): Promise<{ sent: number; calls: string[] }> {
+// deadline (ms): no new detail request after it (the other calls are notified on the next run)
+export async function notifyEndedCalls(snapshot?: { conversations: any[]; details: Map<string, any> }, deadline = Infinity): Promise<{ sent: number; calls: string[] }> {
   const subs = await listSubscriptions()
   if (!subs.length) return { sent: 0, calls: [] } // nobody subscribed: no API call
   const key = Netlify.env.get("ELEVENLABS_API_KEY")
@@ -161,6 +162,7 @@ export async function notifyEndedCalls(snapshot?: { conversations: any[]; detail
   const notifs: Notif[] = []
   for (const c of candidates) {
     let d: any = snapshot?.details.get(String(c.conversation_id))
+    if (!d && Date.now() > deadline) break
     if (!d) try {
       d = await el(conversationPath(String(c.conversation_id)))
     } catch { continue } // retried on the next run

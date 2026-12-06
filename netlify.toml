@@ -1,4 +1,6 @@
 [build]
+  # Every push deploys: the deploy is stopped if the type check or a test fails
+  command = "npm run check"
   publish = "public"
   functions = "netlify/functions"
 

@@ -111,7 +111,7 @@ function row(c, i) {
   if (f.result) lines.push(`<strong>${esc(f.result)}</strong>`);
   Object.keys(f).filter((k) => k !== "result").forEach((k) => lines.push(`<span class="muted">${esc(cap(k.replace(/_/g, " ")))}:</span> ${esc(f[k])}`));
   const mission = c.mission
-    ? `<span class="mission">${esc(goalOf(c))}</span><span class="mission-full">${esc(c.mission)}</span>`
+    ? `<span class="mission">${esc(goalOf(c))}</span><span class="mission-full">${esc(c.mission)}${c.missionCut ? "…" : ""}</span>`
     : "";
   const main = lines.length ? lines.join("<br>") : esc(c.title || c.agent || t("defaultCall"));
   const proof = c.id ? ` <a class="proof" href="https://elevenlabs.io/app/agents/history/${encodeURIComponent(c.id)}" target="_blank" rel="noopener" title="${esc(t("transcriptTitle"))}">↗</a>` : "";
@@ -362,14 +362,30 @@ function renderCalls(d) {
   $("calls-err").classList.toggle("hidden", !callsError);
 }
 
-// Retry: puts the number and the mission back in the form
-$("rows").addEventListener("click", (e) => {
+// Full mission of a call: the log only keeps its start (missionCut), the server reads it from ElevenLabs
+async function fullMission(c) {
+  if (!c.missionCut) return { text: c.mission, full: true };
+  try {
+    const res = await fetch(`/api/usage?mission=${encodeURIComponent(c.id)}`, { headers: { "x-dashboard-password": password || "" }, cache: "no-store" });
+    if (res.status === 401) { signOut(); return null; }
+    const d = await res.json().catch(() => ({}));
+    if (res.ok && d.mission) return { text: d.mission, full: true };
+  } catch {}
+  return { text: c.mission, full: false };
+}
+
+// Retry: puts the number and the full mission back in the form
+$("rows").addEventListener("click", async (e) => {
   const b = e.target.closest("button.action");
   if (!b) return;
   const c = allCalls[Number(b.dataset.i)];
-  if (!c) return;
+  if (!c || b.disabled) return;
+  if (c.missionCut) { b.disabled = true; callMsg(t("loadingMission")); }
+  const m = await fullMission(c);
+  b.disabled = false;
+  if (!m) return;
   $("call-to").value = tel(c.number);
-  $("call-mission").value = c.mission;
+  $("call-mission").value = m.text;
   setTag(c.tag);
   setDays(c.days);
   setRetry(true);
@@ -378,7 +394,7 @@ $("rows").addEventListener("click", (e) => {
   $("days").classList.add("hidden");
   updateClears();
   disarm();
-  callMsg(t("prefilled"));
+  callMsg(m.full ? t("prefilled") : t("missionIncomplete"), !m.full);
   expand("call-body");
   $("call").scrollIntoView({ behavior: "smooth", block: "start" });
 });

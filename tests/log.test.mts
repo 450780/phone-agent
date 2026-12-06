@@ -120,6 +120,28 @@ await test("Twilio price: after 2 hours, looked for once an hour", async () => {
   index.entries = index.entries.filter((f: any) => f.id !== "y1")
 })
 
+await test("time budget passed: no detail request, backfill does not move on", async () => {
+  const saved = structuredClone(index)
+  page1 = [conv("b9", now - 30), ...page1]
+  details.b9 = detail("b9")
+  hits.length = 0
+  const j = await lib.updateLog(Date.now() - 1)
+  assert.equal(j.added, 0)
+  assert.equal(hits.some((u) => u.endsWith("/b9")), false)
+  assert.equal(hits.some((u) => u.includes("/Calls/")), false) // prices: same deadline
+  const k = await lib.updateLog() // next run
+  assert.equal(k.added, 1)
+  page1 = page1.slice(1)
+  index = saved
+})
+
+await test("mission: start kept in the log, full text readable", async () => {
+  const long = "GOAL: " + "x".repeat(500)
+  const d = { conversation_initiation_client_data: { dynamic_variables: { mission: long } } }
+  assert.equal(lib.missionOf(d)!.length, lib.MISSION_PREVIEW)
+  assert.equal(lib.fullMission(d), long)
+})
+
 await test("readLog", async () => {
   assert.equal((await lib.readLog()).length, 3)
 })

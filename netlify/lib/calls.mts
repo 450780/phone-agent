@@ -91,7 +91,9 @@ export async function placeCall(to: string, mission: string, tag: string | null 
           dynamic_variables: { mission, ...(tag ? { tag } : {}), ...(attempt > 1 ? { attempt } : {}), ...(extra.days ? { days: extra.days } : {}) },
         },
       }),
-      signal: AbortSignal.timeout(8000),
+      // 6 s: the call API answers before Netlify stops the function (10 s), so the page never shows
+      // an error for a call that was placed anyway (so the user never calls twice by mistake)
+      signal: AbortSignal.timeout(6000),
     })
   } catch {
     throw new Error(t("noResponse", "ElevenLabs"))
@@ -134,11 +136,13 @@ export async function cancel(id: string) {
   await store().delete(`scheduled/${id}`)
 }
 
-// Called by the scheduled function: places the calls that are due
-export async function placeDueCalls(now = new Date()) {
+// Called by the scheduled function: places the calls that are due.
+// deadline (ms): no new call placed after it; the others wait for the next run (5 min later).
+export async function placeDueCalls(now = new Date(), deadline = Infinity) {
   const due = (await listScheduled()).filter((p) => new Date(p.at) <= now)
   const results: { id: string; ok: boolean; error?: string }[] = []
   for (const p of due) {
+    if (Date.now() > deadline) break
     await cancel(p.id) // removed first: never placed twice
     try {
       const { conversationId } = await placeCall(p.to, p.mission, p.tag ?? null, { attempt: p.attempt ?? 1, days: p.days ?? null })
@@ -206,10 +210,12 @@ export async function handleVoicemails(
   isVoicemail: (d: any) => boolean,
   running: string[],
   now = new Date(),
+  deadline = Infinity, // ms: the remaining calls are checked on the next run
 ) {
   const { blobs } = await store().list({ prefix: "tracking/" })
   const rescheduled: { id: string; attempt: number; at: string }[] = []
   for (const b of blobs) {
+    if (Date.now() > deadline) break
     const s = await store().get(b.key, { type: "json" })
     const conv = b.key.slice("tracking/".length)
     if (!s) { await store().delete(b.key); continue }

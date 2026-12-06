@@ -237,4 +237,18 @@ await test("long history: 200 calls sent, the next ones with ?older=", async () 
   index = saved
 })
 
+await test("full mission (?mission=): read from ElevenLabs; cut missions are flagged", async () => {
+  const d = await (await call("secret", "?mission=c1")).json()
+  assert.equal(d.mission, "GOAL: find out if the book is in stock\n1. …")
+  assert.equal((await call("secret", "?mission=c3")).status, 404) // no mission
+  assert.equal((await call("secret", "?mission=bad%20id")).status, 400)
+  assert.equal((await call("nope", "?mission=c1")).status, 401)
+  const saved = index
+  index = { entries: [{ ...saved.entries[0], mission: "y".repeat(300) }] }
+  const all = await (await call("secret")).json()
+  assert.equal(all.calls.find((c: any) => c.id === "c0").missionCut, true)
+  assert.equal("missionCut" in all.calls.find((c: any) => c.id === "c1"), false)
+  index = saved
+})
+
 console.log(`\n${ok} tests passed`)

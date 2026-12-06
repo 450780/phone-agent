@@ -1,6 +1,7 @@
 import type { Config, Context } from "@netlify/functions"
 import { listPending } from "../lib/calls.mts"
-import { entryOf, readLog, readStoredAgent, writeStoredAgent, type CallEntry } from "../lib/log.mts"
+import { entryOf, readLog, readStoredAgent, writeStoredAgent, fullMission, MISSION_PREVIEW, type CallEntry } from "../lib/log.mts"
+import { validId } from "../lib/audio.mts"
 import { agentId, pageSettings } from "../lib/settings.mts"
 import { t } from "../lib/i18n.mts"
 import { callState, goal } from "../lib/fields.mts"
@@ -8,6 +9,7 @@ import { json, checkPassword, elevenLabs, conversationsUrl, conversationPath, tw
 
 // GET /api/usage: credits, agent card, calls, scheduled calls and page settings, in one response.
 // GET /api/usage?older=<Unix seconds>: next page of the call log only (calls started before that time).
+// GET /api/usage?mission=<conversation_id>: full mission of a call (the log keeps only its start), for "Retry".
 // Netlify variables (scope: Functions):
 //   DASHBOARD_PASSWORD   dashboard password
 //   ELEVENLABS_API_KEY   ElevenLabs API key (read access to User + ElevenAgents)
@@ -81,7 +83,7 @@ async function readAgentLive(apiKey: string, id: string) {
   const prompt = cfg.agent?.prompt ?? {}
   const realtime = typeof cfg.realtime_model === "string" && cfg.realtime_model ? cfg.realtime_model : null
   const llm = realtime
-    ? realtime.replace(/^eleven_realtime_/i, "Realtime ").replace(/_/g, " ").replace(/\b(mini|max)\b/i, (m) => m[0].toUpperCase() + m.slice(1))
+    ? realtime.replace(/^eleven_realtime_/i, "Realtime ").replace(/_/g, " ").replace(/\b(mini|max)\b/i, (m: string) => m[0].toUpperCase() + m.slice(1))
     : typeof prompt.llm === "string" && prompt.llm ? modelName(prompt.llm) : null
   // Analysis model: runs after the call (result field, criteria), platform_settings.analysis_llm
   const al = a?.platform_settings?.analysis_llm
@@ -182,7 +184,9 @@ function output(f: CallEntry, price: Price) {
   const { callSid, priceCheck, noPrice, ...rest } = f
   const { code, fromResult } = callState(f)
   return {
-    ...rest, ...(f.mission ? { goal: goal(f.mission) } : {}), state: code, ...(fromResult ? { fromResult } : {}),
+    ...rest, ...(f.mission ? { goal: goal(f.mission) } : {}),
+    // missionCut: the full text must be asked for (?mission=) before being reused
+    ...(f.mission && f.mission.length >= MISSION_PREVIEW ? { missionCut: true } : {}), state: code, ...(fromResult ? { fromResult } : {}),
     hasLine: Boolean(callSid), ...price,
   }
 }
@@ -191,8 +195,24 @@ export default async (req: Request, context?: Context) => {
   const denied = checkPassword(req)
   if (denied) return denied
 
+  const params = new URL(req.url).searchParams
+
+  // Full mission of a call, read from ElevenLabs (the log keeps only its start)
+  const missionId = params.get("mission")
+  if (missionId != null) {
+    if (!validId(missionId)) return json({ error: t("invalidId") }, 400)
+    const key = Netlify.env.get("ELEVENLABS_API_KEY")
+    if (!key) return json({ error: t("missingVar", "ELEVENLABS_API_KEY") }, 500)
+    try {
+      const mission = fullMission(await elevenLabs(key)(conversationPath(missionId)))
+      return mission ? json({ mission }) : json({ error: t("noMission") }, 404)
+    } catch (e: any) {
+      return json({ error: String(e?.message ?? e) }, 502)
+    }
+  }
+
   // Next page of the call log: read from Blobs only, no external request
-  const older = Number(new URL(req.url).searchParams.get("older"))
+  const older = Number(params.get("older"))
   if (older > 0) {
     try {
       const rest = (await readLog()).filter((f) => f.start != null && f.start < older)
