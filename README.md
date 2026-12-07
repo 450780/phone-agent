@@ -1,5 +1,7 @@
 # Phone agent
 
+![Phone agent](docs/cover.jpg)
+
 An AI voice agent that makes phone calls for you, and a small dashboard to launch them and read the results.
 
 The whole thing is one static page and a handful of serverless functions on Netlify, with no server or database to maintain.
