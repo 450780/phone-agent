@@ -43,11 +43,10 @@ globalThis.fetch = (async (u: any, init?: RequestInit) => {
   }
   if (url.includes("/Balance.json")) return r({ balance: "19.87", currency: "USD" })
   if (url.includes("Category=totalprice")) return r({ usage_records: [{ price: "0.13" }] })
-  if (url.includes("/Calls/CA1.json")) return r({ price: "-0.04", price_unit: "USD" })
   return new Response("nope", { status: 404 })
 }) as any
 
-// Simulated call log (Netlify Blobs): an older call already indexed, with its price
+// Simulated call log (Netlify Blobs): an older call already indexed, with a price from before (no longer sent)
 const log = await import("../netlify/lib/log.mts")
 let index: any = { entries: [
   { id: "c0", agent: "Assistant", fields: { result: "open Monday" }, mission: "GOAL: opening hours", tag: "Garage", start: 1764400000, durationSecs: 30, credits: 200, title: null, evaluation: "success", status: "done", callSid: "CA0", number: "+33199005678", callResult: "answered", linePrice: 0.03, lineCurrency: "USD" },
@@ -95,11 +94,11 @@ await test("full response", async () => {
   assert.equal(d.calls.length, 3) // 2 read live + 1 from the log
   assert.deepEqual(d.calls.map((c: any) => c.id), ["c2", "c1", "c0"]) // running (no date) first, then newest to oldest
   const c0 = d.calls[2]
-  assert.equal(c0.linePrice, 0.03)
+  assert.equal("linePrice" in c0, false)
   assert.equal(c0.hasLine, true)
   assert.equal("callSid" in c0, false)
   const c1 = d.calls[1]
-  assert.equal(c1.linePrice, null) // not in the log yet: price read later by the scheduled task
+  assert.equal("linePrice" in c1, false)
   assert.equal(c1.hasLine, true)
   assert.equal(c1.number, "+33199001234")
   assert.equal("callSid" in c1, false)
@@ -135,12 +134,6 @@ await test("cache: finished call not asked again, no Twilio price request", asyn
   assert.equal(hits.some((u) => u.includes("/convai/agents/") || u.includes("/voices/")), false) // agent card cached
 })
 
-await test("log: a known price avoids the Twilio request", async () => {
-  hits.length = 0
-  await call("secret")
-  assert.equal(hits.some((u) => u.includes("/Calls/CA0.json")), false)
-})
-
 await test("call already in the log: taken from the log, no detail request", async () => {
   const { default: h } = await import("../netlify/functions/usage.mts?log") // fresh module: empty detail cache
   const before = structuredClone(index)
@@ -151,7 +144,7 @@ await test("call already in the log: taken from the log, no detail request", asy
   assert.equal(hits.some((u) => /conversations\/c1$/.test(u)), false)
   assert.equal(hits.some((u) => u.includes("/convai/agents/")), false) // agent card read back from Blobs
   const c1 = d.calls.find((c: any) => c.id === "c1")
-  assert.equal(c1.linePrice, 0.04)
+  assert.equal("linePrice" in c1, false)
   assert.equal(c1.audio, "none")
   assert.equal(d.calls.filter((c: any) => c.id === "c1").length, 1)
   assert.equal(d.agent.llm, "Realtime v1 Max")

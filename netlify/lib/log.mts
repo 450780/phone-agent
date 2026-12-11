@@ -1,6 +1,6 @@
 // Call log: lightweight index kept in Netlify Blobs (store "call-log", key "index").
 // - Filled by the scheduled function (every 5 min): each finished call gets an entry
-//   (date, tag, number, result, mission, duration, Twilio line price).
+//   (date, tag, number, result, mission, duration).
 // - Read by /api/usage: the page shows the whole history without asking ElevenLabs for each call,
 //   and it stays visible even if ElevenLabs purges its conversations (the transcript stays at ElevenLabs).
 // - Backfill: on the first run, then one page per run, older calls are added.
@@ -8,7 +8,7 @@
 import { extractFields, isVoicemail, dynamicVar, RUNNING } from "./fields.mts"
 import { t } from "./i18n.mts"
 import { blobStore, type Store as FullStore } from "./store.mts"
-import { elevenLabs, conversationsUrl, conversationPath, twilioFromEnv } from "./http.mts"
+import { elevenLabs, conversationsUrl, conversationPath } from "./http.mts"
 
 export type CallEntry = {
   id: string
@@ -27,10 +27,6 @@ export type CallEntry = {
   callSid: string | null
   number: string | null
   callResult: string | null
-  linePrice?: number | null
-  lineCurrency?: string | null
-  priceCheck?: number // last Twilio price request (Unix seconds), once the call is over 2 hours old
-  noPrice?: true // call not connected on the Twilio side: no price will ever come
   audio?: "none" // no recording at ElevenLabs (has_audio false)
 }
 export type LogIndex = { entries: CallEntry[]; backfill: { done: boolean; cursor: string | null } }
@@ -38,11 +34,6 @@ export type LogIndex = { entries: CallEntry[]; backfill: { done: boolean; cursor
 const MAX_ENTRIES = 1000
 const PAGE = 30 // calls read per page (recent, then backfill)
 const MAX_DETAILS = 40 // details requested per run at most
-const PRICE_DAYS = 3 // Twilio computes the price with a delay: we look for it for 3 days
-const MAX_PRICES = 10
-const PRICE_EVERY_RUN_SECS = 2 * 3600 // price looked for at every run for 2 hours, then once an hour
-const PRICE_INTERVAL_SECS = 3600
-const NO_PRICE = ["busy", "no-answer", "failed", "canceled"] // Twilio statuses of a call that never connected
 export { RUNNING }
 
 // ---- Storage (replaceable in tests) ----
@@ -123,8 +114,8 @@ export function entryOf(c: any, d: any): CallEntry {
 // ---- Scheduled update ----
 export type Snapshot = { conversations: any[]; details: Map<string, any> }
 
-// deadline (ms): no new detail or price request after it (the rest waits for the next run)
-export async function updateLog(deadline = Infinity, priceDeadline = deadline): Promise<Snapshot & { added: number; prices: number }> {
+// deadline (ms): no new detail request after it (the rest waits for the next run)
+export async function updateLog(deadline = Infinity): Promise<Snapshot & { added: number }> {
   const key = Netlify.env.get("ELEVENLABS_API_KEY")
   if (!key) throw new Error(t("missingVar", "ELEVENLABS_API_KEY"))
   const el = elevenLabs(key)
@@ -173,40 +164,10 @@ export async function updateLog(deadline = Infinity, priceDeadline = deadline): 
     if (!left) j.backfill = older.has_more && older.next_cursor ? { done: false, cursor: String(older.next_cursor) } : { done: true, cursor: null }
   }
 
-  // Twilio line price (computed with a delay): at every run for 2 hours, then once an hour, for 3 days.
-  // A call that never connected (busy, no answer…) has no price: no longer looked for.
-  let prices = 0, checked = 0
-  const tw = twilioFromEnv()
-  if (tw && Date.now() <= priceDeadline) {
-    const now = Date.now() / 1000
-    const noPrice = j.entries.filter((f) => {
-      if (!f.callSid || f.linePrice != null || f.noPrice || (f.start ?? 0) <= now - PRICE_DAYS * 86400) return false
-      return now - (f.start ?? 0) < PRICE_EVERY_RUN_SECS || now - (f.priceCheck ?? 0) >= PRICE_INTERVAL_SECS
-    }).slice(0, MAX_PRICES)
-    await Promise.all(noPrice.map(async (f) => {
-      try {
-        const call = await tw(`/Calls/${encodeURIComponent(f.callSid!)}.json`)
-        if (call.price != null && call.price !== "") {
-          f.linePrice = Math.abs(Number(call.price))
-          f.lineCurrency = String(call.price_unit ?? "USD").toUpperCase()
-          delete f.priceCheck
-          prices++
-        } else if (NO_PRICE.includes(call.status)) {
-          f.noPrice = true
-          delete f.priceCheck
-          checked++
-        } else if (now - (f.start ?? 0) >= PRICE_EVERY_RUN_SECS) {
-          f.priceCheck = Math.floor(now)
-          checked++
-        }
-      } catch { /* retried on the next run */ }
-    }))
-  }
-
-  if (added || prices || checked || older) {
+  if (added || older) {
     j.entries.sort((a, b) => (b.start ?? 0) - (a.start ?? 0))
     j.entries = j.entries.slice(0, MAX_ENTRIES)
     await store.setJSON("index", j)
   }
-  return { conversations: recent, details, added, prices }
+  return { conversations: recent, details, added }
 }

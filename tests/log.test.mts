@@ -25,7 +25,6 @@ const detail = (id: string, status = "done") => ({
 let page1 = [conv("a3", now - 60, "in-progress"), conv("a2", now - 3600)]
 const page2 = [conv("a1", now - 86400 * 10)]
 const details: Record<string, any> = { a1: detail("a1"), a2: detail("a2"), a3: detail("a3", "in-progress") }
-let priceKnown = false
 const hits: string[] = []
 const r = (o: any) => new Response(JSON.stringify(o), { status: 200 })
 globalThis.fetch = (async (u: any) => {
@@ -37,8 +36,6 @@ globalThis.fetch = (async (u: any) => {
     if (url.includes("cursor=p2")) return r({ conversations: page2, has_more: false })
     return r({ conversations: page1, has_more: true, next_cursor: "p2" })
   }
-  if (url.includes("/Calls/CAz")) return r({ price: null, status: "no-answer" })
-  if (url.includes("/Calls/")) return r(priceKnown ? { price: "-0.05", price_unit: "USD" } : { price: null, status: "completed" })
   return new Response("nope", { status: 404 })
 }) as any
 
@@ -52,7 +49,6 @@ await test("first run: finished calls indexed, running call ignored", async () =
   assert.equal(f.fields.result, "ok a2")
   assert.equal(f.tag, "Garage")
   assert.equal(f.number, "+33199001234")
-  assert.equal(f.linePrice, undefined) // Twilio has not computed the price yet
   assert.deepEqual(index.backfill, { done: false, cursor: "p2" })
   assert.equal(res.details.has("a2"), true) // details passed on to notifications
 })
@@ -65,15 +61,6 @@ await test("second run: older calls backfilled, no duplicate", async () => {
   assert.equal(hits.some((u) => /conversations\/a2$/.test(u)), false) // already indexed: not asked again
 })
 
-await test("Twilio price added once computed (last 3 days only)", async () => {
-  priceKnown = true
-  hits.length = 0
-  await lib.updateLog()
-  assert.equal(index.entries[0].linePrice, 0.05)
-  assert.equal(index.entries[1].linePrice, undefined) // a1 is 10 days old: no longer looked for
-  assert.equal(hits.some((u) => u.includes("/Calls/CAa1.json")), false)
-})
-
 await test("call ended: indexed on the next run; nothing new → no write", async () => {
   page1 = [conv("a3", now - 60), conv("a2", now - 3600)]
   details.a3 = detail("a3")
@@ -82,6 +69,12 @@ await test("call ended: indexed on the next run; nothing new → no write", asyn
   const before = writes
   await lib.updateLog()
   assert.equal(writes, before)
+})
+
+await test("no Twilio price request", async () => {
+  hits.length = 0
+  await lib.updateLog()
+  assert.equal(hits.some((u) => u.includes("/Calls/")), false)
 })
 
 await test("audio: no MP3 fetched during the update", async () => {
@@ -95,31 +88,6 @@ await test("audio: has_audio false in the detail → \"none\" without a request"
   assert.equal(lib.entryOf({ conversation_id: "x" }, { has_audio: true }).audio, undefined)
 })
 
-await test("Twilio price: call never connected → no longer looked for", async () => {
-  index.entries.push({ ...index.entries[0], id: "z1", callSid: "CAz1", linePrice: undefined, start: now - 600 })
-  hits.length = 0
-  await lib.updateLog()
-  assert.equal(hits.filter((u) => u.includes("/Calls/CAz1.json")).length, 1)
-  assert.equal(index.entries.find((f: any) => f.id === "z1").noPrice, true)
-  hits.length = 0
-  await lib.updateLog()
-  assert.equal(hits.some((u) => u.includes("/Calls/CAz1.json")), false)
-  index.entries = index.entries.filter((f: any) => f.id !== "z1")
-})
-
-await test("Twilio price: after 2 hours, looked for once an hour", async () => {
-  priceKnown = false
-  index.entries.push({ ...index.entries[0], id: "y1", callSid: "CAy1", linePrice: undefined, start: now - 3 * 3600 })
-  hits.length = 0
-  await lib.updateLog()
-  assert.equal(hits.filter((u) => u.includes("/Calls/CAy1.json")).length, 1)
-  assert.equal(typeof index.entries.find((f: any) => f.id === "y1").priceCheck, "number")
-  hits.length = 0
-  await lib.updateLog()
-  assert.equal(hits.some((u) => u.includes("/Calls/CAy1.json")), false) // checked less than an hour ago
-  index.entries = index.entries.filter((f: any) => f.id !== "y1")
-})
-
 await test("time budget passed: no detail request, backfill does not move on", async () => {
   const saved = structuredClone(index)
   page1 = [conv("b9", now - 30), ...page1]
@@ -128,7 +96,6 @@ await test("time budget passed: no detail request, backfill does not move on", a
   const j = await lib.updateLog(Date.now() - 1)
   assert.equal(j.added, 0)
   assert.equal(hits.some((u) => u.endsWith("/b9")), false)
-  assert.equal(hits.some((u) => u.includes("/Calls/")), false) // prices: same deadline
   const k = await lib.updateLog() // next run
   assert.equal(k.added, 1)
   page1 = page1.slice(1)

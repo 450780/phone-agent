@@ -15,7 +15,7 @@ Interface in English or French. Calls to **French numbers only** (+33).
 
 - Call now, or schedule a call (1 minute to 30 days ahead), with opening days.
 - Voicemail retry: a scheduled call that reaches voicemail is placed again on the next open day, same time, up to the number of attempts chosen in the ↻ menu (off, 2, 3, 5, 10, 15 or 20; 10 by default).
-- Log of every call: result, status, duration, Twilio price, transcript link, recording (listen or download, read live from ElevenLabs, no copy kept).
+- Log of every call: result, status, duration, transcript link, recording (listen or download, read live from ElevenLabs, no copy kept).
 - Credits left at ElevenLabs and Twilio, with battery-style gauges.
 - Push notifications at the end of each call (installable as an app on iPhone and Android).
 - Password-protected, daily call limit, strict security headers, not indexed by search engines.

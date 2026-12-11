@@ -178,16 +178,15 @@ const rejected = (message: string) => {
 
 // Call as sent to the page: status computed here (callState), so the page has no copy of the rule;
 // goal of the mission computed here too (same rule as the notifications)
-type Price = { linePrice: number | null; lineCurrency: string | null }
-const priceOf = (f: CallEntry): Price => ({ linePrice: f.linePrice ?? null, lineCurrency: f.linePrice != null ? f.lineCurrency ?? "USD" : null })
-function output(f: CallEntry, price: Price) {
-  const { callSid, priceCheck, noPrice, ...rest } = f
+function output(f: CallEntry) {
+  // linePrice, lineCurrency, priceCheck, noPrice: fields of older log entries, no longer sent
+  const { callSid, linePrice, lineCurrency, priceCheck, noPrice, ...rest } = f as CallEntry & Record<string, unknown>
   const { code, fromResult } = callState(f)
   return {
     ...rest, ...(f.mission ? { goal: goal(f.mission) } : {}),
     // missionCut: the full text must be asked for (?mission=) before being reused
     ...(f.mission && f.mission.length >= MISSION_PREVIEW ? { missionCut: true } : {}), state: code, ...(fromResult ? { fromResult } : {}),
-    hasLine: Boolean(callSid), ...price,
+    hasLine: Boolean(callSid),
   }
 }
 
@@ -216,7 +215,7 @@ export default async (req: Request, context?: Context) => {
   if (older > 0) {
     try {
       const rest = (await readLog()).filter((f) => f.start != null && f.start < older)
-      return json({ calls: rest.slice(0, SENT).map((f) => output(f, priceOf(f))), more: rest.length > SENT })
+      return json({ calls: rest.slice(0, SENT).map((f) => output(f)), more: rest.length > SENT })
     } catch (e: any) {
       return json({ error: String(e?.message ?? e) }, 502)
     }
@@ -242,15 +241,13 @@ export default async (req: Request, context?: Context) => {
     listPending(),
   ])
 
-  // Merge: calls read live come first; the log brings the whole history and the prices
-  // (the Twilio price is only read by the scheduled task, every 5 min)
+  // Merge: calls read live come first; the log brings the whole history
   const log = logR.status === "fulfilled" ? logR.value : []
-  const byId = new Map(log.map((f) => [f.id, f]))
   const live = callsR.status === "fulfilled" ? callsR.value : []
   const liveIds = new Set(live.map((f) => f.id))
   const all = [
-    ...live.map((f) => output(f, priceOf(byId.get(f.id) ?? f))),
-    ...log.filter((f) => !liveIds.has(f.id)).map((f) => output(f, priceOf(f))),
+    ...live.map((f) => output(f)),
+    ...log.filter((f) => !liveIds.has(f.id)).map((f) => output(f)),
   ].sort((a, b) => (b.start ?? 9e12) - (a.start ?? 9e12)) // no date (running): first
 
   const fail = (r: PromiseRejectedResult) => ({ ok: false, error: String(r.reason?.message ?? r.reason) })

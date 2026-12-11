@@ -13,7 +13,7 @@ import { elevenLabs, conversationPath } from "../lib/http.mts"
 // Each step is independent: one failing does not stop the others.
 // Time budget: Netlify stops a scheduled function at 30 s. Each step starts no new external request
 // after its deadline (a request lasts 5 s at most, a call 6 s); what is left waits for the next run.
-const BUDGET = { place: 10_000, details: 16_000, prices: 18_000, voicemails: 22_000, notifications: 24_000 }
+const BUDGET = { place: 10_000, details: 16_000, voicemails: 22_000, notifications: 24_000 }
 
 export default async () => {
   const t0 = Date.now()
@@ -26,9 +26,9 @@ export default async () => {
   }
   let snapshot: Snapshot | undefined
   try {
-    const j = await updateLog(by(BUDGET.details), by(BUDGET.prices))
+    const j = await updateLog(by(BUDGET.details))
     snapshot = j
-    if (j.added || j.prices) console.log("Call log:", JSON.stringify({ added: j.added, prices: j.prices }))
+    if (j.added) console.log("Call log:", JSON.stringify({ added: j.added }))
   } catch (e: any) {
     console.log("Call log: ", String(e?.message ?? e))
   }

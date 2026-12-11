@@ -97,8 +97,6 @@ const goalOf = (c) => c.goal || String(c.mission || "").trim().split("\n")[0];
 function row(c, i) {
   const [code, cls, fromResult] = status(c);
   const lbl = label(code);
-  // Line price shown only once Twilio has computed it
-  const line = c.linePrice != null ? money(c.linePrice, c.lineCurrency || "USD", true) : "";
   // Status shown only when it is not a success
   // (nor when the status comes from "result", which already gives the reason)
   const repeated = fromResult || (c.fields?.result || "").trim().toLowerCase() === lbl.toLowerCase();
@@ -121,7 +119,7 @@ function row(c, i) {
   const date = d ? d.toLocaleTimeString(loc(), { hour: "2-digit", minute: "2-digit" }) : "";
   // Retry: fills in the form, does not call directly
   const retry = FAILS.includes(code) && c.number && c.mission ? `<button type="button" class="action" data-i="${i}">${esc(t("retry"))}</button>` : "";
-  const right = [dur(c.durationSecs), line].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("");
+  const right = [dur(c.durationSecs)].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("");
   // Recording playback (MP3 read from ElevenLabs), unless there is none or the call is not finished
   const listen = c.id && c.audio !== "none" && ["done", "failed"].includes(c.status)
     ? `<span class="listen">${dlBtn(c.id, audioName(d, c.tag))}${playBtn(c.id)}</span>` : "";
