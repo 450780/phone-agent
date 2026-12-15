@@ -71,6 +71,17 @@ await test("call ended: indexed on the next run; nothing new → no write", asyn
   assert.equal(writes, before)
 })
 
+await test("call nobody picked up: indexed after 10 min, not while ringing", async () => {
+  const saved = page1
+  page1 = [{ ...conv("n2", now - 30, "initiated"), call_duration_secs: 0 }, { ...conv("n1", now - 3600, "initiated"), call_duration_secs: 0 }, ...saved]
+  for (const id of ["n1", "n2"]) details[id] = { status: "initiated", metadata: { phone_call: { call_sid: "CA" + id } } }
+  assert.equal((await lib.updateLog()).added, 1)
+  assert.ok(index.entries.some((f: any) => f.id === "n1"))
+  assert.ok(!index.entries.some((f: any) => f.id === "n2"))
+  page1 = saved
+  index.entries = index.entries.filter((f: any) => f.id !== "n1")
+})
+
 await test("no Twilio price request", async () => {
   hits.length = 0
   await lib.updateLog()

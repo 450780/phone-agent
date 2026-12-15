@@ -66,17 +66,33 @@ export function dynamicVar(d: any, name: string): unknown {
 // ElevenLabs conversation statuses of a call not finished yet
 export const RUNNING = ["initiated", "in-progress", "processing"]
 
+// A call nobody picks up never opens a conversation: ElevenLabs leaves it "initiated" (0 s) forever.
+// It is over as soon as the line gives a final result, or INITIATED_MAX_S after its start
+// (a phone rings about one minute at most).
+export const INITIATED_MAX_S = 10 * 60
+const LINE_FAILURES = ["no_answer", "busy", "failed"]
+export function isRunning(status: unknown, callResult: unknown, start: unknown, now = Date.now()): boolean {
+  if (!RUNNING.includes(String(status ?? ""))) return false
+  if (status !== "initiated") return true
+  if (LINE_FAILURES.includes(String(callResult ?? ""))) return false
+  return !(Number(start) > 0 && now / 1000 - Number(start) > INITIATED_MAX_S)
+}
+// Same rule from a row of the conversation list (c) and/or a conversation detail (d)
+export const callRunning = (c: any, d: any, now = Date.now()): boolean =>
+  isRunning(d?.status ?? c?.status, d?.metadata?.phone_call?.call_result, c?.start_time_unix_secs ?? d?.metadata?.start_time_unix_secs, now)
+
 // Status of a call, computed once here for the call log (sent by /api/usage) and the notifications.
 // fromResult: the status comes from "result", which already gives the reason (not repeated under it).
 export type StatusCode = "running" | "voicemail" | "busy" | "no_answer" | "failed" | "not_reached" | "success" | "none"
-export type CallState = { status: string | null; callResult: string | null; callSid: string | null; durationSecs: number | null; fields: Record<string, string>; evaluation: string | null }
+export type CallState = { status: string | null; callResult: string | null; callSid: string | null; durationSecs: number | null; fields: Record<string, string>; evaluation: string | null; start?: number | null }
 
 export function callState(e: CallState): { code: StatusCode; fromResult?: true } {
-  if (RUNNING.includes(e.status ?? "")) return { code: "running" }
+  if (isRunning(e.status, e.callResult, e.start)) return { code: "running" }
   if (e.callResult === "voicemail") return { code: "voicemail" }
   if (e.callResult === "busy") return { code: "busy" }
   if (e.callResult === "no_answer") return { code: "no_answer" }
   if (e.callResult === "failed" || e.status === "failed") return { code: "failed" }
+  if (e.status === "initiated" && !e.durationSecs) return { code: "no_answer" } // never picked up (see isRunning)
   if (e.callSid && !e.durationSecs) return { code: "failed" }
   const read = resultFailure(e.fields?.result)
   if (read) return { code: read, fromResult: true }

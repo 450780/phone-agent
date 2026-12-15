@@ -1,6 +1,6 @@
 import type { Config } from "@netlify/functions"
 import { placeDueCalls, handleVoicemails } from "../lib/calls.mts"
-import { isVoicemail, RUNNING } from "../lib/fields.mts"
+import { isVoicemail, callRunning } from "../lib/fields.mts"
 import { notifyEndedCalls } from "../lib/push.mts"
 import { updateLog, type Snapshot } from "../lib/log.mts"
 import { elevenLabs, conversationPath } from "../lib/http.mts"
@@ -39,7 +39,7 @@ export default async () => {
       if (d) return d
       return key ? elevenLabs(key)(conversationPath(id)) : null
     }
-    const r = await handleVoicemails(detail, isVoicemail, RUNNING, new Date(), by(BUDGET.voicemails))
+    const r = await handleVoicemails(detail, isVoicemail, (d, now) => callRunning(null, d, now), new Date(), by(BUDGET.voicemails))
     if (r.length) console.log("Voicemails rescheduled:", JSON.stringify(r))
   } catch (e: any) {
     console.log("Voicemails: ", String(e?.message ?? e))

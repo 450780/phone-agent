@@ -5,7 +5,7 @@
 // Netlify variables: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY (entered by the owner).
 import webpush from "web-push"
 import { createHash } from "node:crypto"
-import { extractFields, dynamicVar, callState, goal, RUNNING } from "./fields.mts"
+import { extractFields, dynamicVar, callState, goal, callRunning } from "./fields.mts"
 export { goal }
 import { entryOf } from "./log.mts"
 import { t } from "./i18n.mts"
@@ -154,7 +154,7 @@ export async function notifyEndedCalls(snapshot?: { conversations: any[]; detail
   // Calls ended after "since" (end = start + duration), not notified yet
   const candidates = (page.conversations ?? []).filter((c: any) =>
     c?.conversation_id &&
-    !RUNNING.includes(c.status) &&
+    !callRunning(c, null) &&
     !state!.seen.includes(String(c.conversation_id)) &&
     Number(c.start_time_unix_secs ?? 0) + Number(c.call_duration_secs ?? 0) >= state!.since,
   )
@@ -166,7 +166,7 @@ export async function notifyEndedCalls(snapshot?: { conversations: any[]; detail
     if (!d) try {
       d = await el(conversationPath(String(c.conversation_id)))
     } catch { continue } // retried on the next run
-    if (RUNNING.includes(d?.status)) continue // analysis not finished yet: wait for the result
+    if (callRunning(c, d)) continue // analysis not finished yet: wait for the result
     notifs.push(message(c, d))
   }
   if (!notifs.length) return { sent: 0, calls: [] }

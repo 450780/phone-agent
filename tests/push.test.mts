@@ -81,6 +81,16 @@ await test("calls ended before the subscription: ignored", async () => {
   assert.equal(n.sent, 0)
 })
 
+await test("call nobody picked up (left initiated): notified as no answer", async () => {
+  const t = now()
+  mem.set("state", { ...mem.get("state"), since: t - 7200 })
+  conversations = [{ conversation_id: "na", status: "initiated", start_time_unix_secs: t - 1200, call_duration_secs: 0 }]
+  details.na = { status: "initiated", metadata: { phone_call: { call_sid: "CA9" } }, conversation_initiation_client_data: { dynamic_variables: { mission: "GOAL: x", tag: "Doctor" } } }
+  assert.deepEqual((await lib.notifyEndedCalls()).calls, ["na"])
+  assert.equal(sends[0].notif.title, "❌ Doctor · No answer")
+  sends.length = 0
+})
+
 await test("success, failure, running: right messages, no duplicate", async () => {
   const t = now()
   mem.set("state", { ...mem.get("state"), since: t - 120 }) // subscribed 2 min ago

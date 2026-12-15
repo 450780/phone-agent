@@ -5,7 +5,7 @@
 //   and it stays visible even if ElevenLabs purges its conversations (the transcript stays at ElevenLabs).
 // - Backfill: on the first run, then one page per run, older calls are added.
 // Only the scheduled function writes: no concurrent writes.
-import { extractFields, isVoicemail, dynamicVar, RUNNING } from "./fields.mts"
+import { extractFields, isVoicemail, dynamicVar, callRunning } from "./fields.mts"
 import { t } from "./i18n.mts"
 import { blobStore, type Store as FullStore } from "./store.mts"
 import { elevenLabs, conversationsUrl, conversationPath } from "./http.mts"
@@ -34,7 +34,6 @@ export type LogIndex = { entries: CallEntry[]; backfill: { done: boolean; cursor
 const MAX_ENTRIES = 1000
 const PAGE = 30 // calls read per page (recent, then backfill)
 const MAX_DETAILS = 40 // details requested per run at most
-export { RUNNING }
 
 // ---- Storage (replaceable in tests) ----
 type Store = Pick<FullStore, "get" | "setJSON">
@@ -132,7 +131,7 @@ export async function updateLog(deadline = Infinity): Promise<Snapshot & { added
   if (!j.backfill.done) older = j.backfill.cursor ? await page(j.backfill.cursor) : first
   const olderCalls: any[] = older && older !== first ? older.conversations ?? [] : []
 
-  const toIndex = (c: any) => c?.conversation_id && !RUNNING.includes(c.status) && !known.has(String(c.conversation_id))
+  const toIndex = (c: any) => c?.conversation_id && !callRunning(c, null) && !known.has(String(c.conversation_id))
   const seen = new Set<string>()
   const candidates = [...recent, ...olderCalls].filter((c) => {
     const id = String(c?.conversation_id)
@@ -143,6 +142,7 @@ export async function updateLog(deadline = Infinity): Promise<Snapshot & { added
 
   const details = new Map<string, any>()
   const failures = new Set<string>()
+  let added = 0
   for (let i = 0; i < candidates.length; i += 5) {
     if (Date.now() > deadline) break
     await Promise.all(candidates.slice(i, i + 5).map(async (c) => {
@@ -150,13 +150,13 @@ export async function updateLog(deadline = Infinity): Promise<Snapshot & { added
       try {
         const d = await el(conversationPath(id))
         details.set(id, d)
-        if (RUNNING.includes(d?.status)) return // analysis not finished: next run
+        if (callRunning(c, d)) return // analysis not finished: next run
         j.entries.push(entryOf(c, d))
         known.add(id)
+        added++
       } catch { failures.add(id) }
     }))
   }
-  const added = details.size - [...details.values()].filter((d) => RUNNING.includes(d?.status)).length
 
   // The backfill only moves on once the whole older page is indexed
   if (older) {

@@ -218,7 +218,7 @@ const TRACKING_MAX_MS = 2 * 86_400_000 // conversation not found or never finish
 export async function handleVoicemails(
   detail: (id: string) => Promise<any>,
   isVoicemail: (d: any) => boolean,
-  running: string[],
+  isRunning: (d: any, now: number) => boolean,
   now = new Date(),
   deadline = Infinity, // ms: the remaining calls are checked on the next run
 ) {
@@ -231,7 +231,7 @@ export async function handleVoicemails(
     if (!s) { await store().delete(b.key); continue }
     let d: any = null
     try { d = await detail(conv) } catch { /* retried on the next run */ }
-    if (!d || running.includes(d?.status)) {
+    if (!d || isRunning(d, now.getTime())) {
       if (now.getTime() - new Date(s.launchedAt).getTime() > TRACKING_MAX_MS) await store().delete(b.key)
       continue
     }

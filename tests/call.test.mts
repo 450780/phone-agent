@@ -179,7 +179,8 @@ await test("voicemail on a scheduled call → rescheduled the next day, attempt 
   const p = (await (await req("POST", { to: "0639981234", mission, at: at.toISOString(), tag: "Doctor" })).json()).scheduled
   await lib.placeDueCalls(new Date(at.getTime() + 60e3))
   assert.ok(mem.has("tracking/conv_1"))
-  const running = ["initiated", "in-progress", "processing"]
+  const { callRunning } = await import("../netlify/lib/fields.mts")
+  const running = (d: any, now: number) => callRunning(null, d, now)
   const vm = (d: any) => d?.metadata?.phone_call?.call_result === "voicemail"
   let d: any = { status: "in-progress" }
   const now = new Date(at.getTime() + 5 * 60e3)
@@ -212,6 +213,24 @@ await test("voicemail on a scheduled call → rescheduled the next day, attempt 
   d = { status: "done", metadata: { phone_call: { call_result: "voicemail" } } }
   assert.deepEqual(await lib.handleVoicemails(async () => d, vm, running, now), [])
   assert.equal(mem.has("tracking/conv_x"), false)
+})
+
+await test("nobody picks up (left \"initiated\" by ElevenLabs): ends as no answer, tracking stopped", async () => {
+  const { callRunning, callState } = await import("../netlify/lib/fields.mts")
+  const now = new Date(), s = Math.floor(now.getTime() / 1000)
+  const d = (start: number, call_result?: string, status = "initiated") => ({ status, metadata: { start_time_unix_secs: start, phone_call: { call_result } } })
+  assert.equal(callRunning(null, d(s - 60)), true) // still ringing
+  assert.equal(callRunning(null, d(s - 60, "busy")), false) // final result of the line: no wait
+  assert.equal(callRunning(null, d(s - 3600)), false)
+  assert.equal(callRunning(null, d(s - 3600, undefined, "processing")), true) // analysis: unchanged
+  const e = { status: "initiated", callResult: null, callSid: "CA1", durationSecs: 0, fields: {}, evaluation: null }
+  assert.equal(callState({ ...e, start: s - 60 }).code, "running")
+  assert.equal(callState({ ...e, start: s - 3600 }).code, "no_answer")
+  assert.equal(callState({ ...e, start: s - 60, callResult: "busy" }).code, "busy")
+  assert.equal(callState({ ...e, start: null }).code, "running")
+  mem.set("tracking/conv_na", { to: "+33199001234", mission: "x", at: now.toISOString(), launchedAt: now.toISOString() })
+  assert.deepEqual(await lib.handleVoicemails(async () => d(s - 3600), () => false, (x, n) => callRunning(null, x, n), now), [])
+  assert.equal(mem.has("tracking/conv_na"), false)
 })
 
 await test("voicemail detection (Twilio result, agent tool or result, French and English)", async () => {
@@ -266,7 +285,7 @@ await test("opening days: validated, closed day refused, retry on the next open 
   await lib.placeDueCalls(new Date(at.getTime() + 60e3))
   assert.equal(vars(sent.at(-1)).days, "1245")
   const d = { status: "done", metadata: { phone_call: { call_result: "voicemail" } } }
-  const rs = await lib.handleVoicemails(async () => d, () => true, [], new Date(at.getTime() + 5 * 60e3))
+  const rs = await lib.handleVoicemails(async () => d, () => true, () => false, new Date(at.getTime() + 5 * 60e3))
   assert.equal(lib.localWeekday(new Date(rs[0].at)), 5) // Thursday → Friday
   const l = (await (await req("GET")).json()).scheduled
   assert.equal(l[0].days, "1245")
@@ -283,7 +302,7 @@ await test("retry off (↻ off): voicemail → nothing rescheduled", async () =>
   await req("DELETE", null, `?id=${q.id}`)
   await lib.placeDueCalls(new Date(at.getTime() + 60e3))
   const d = { status: "done", metadata: { phone_call: { call_result: "voicemail" } } }
-  assert.deepEqual(await lib.handleVoicemails(async () => d, () => true, [], new Date(at.getTime() + 5 * 60e3)), [])
+  assert.deepEqual(await lib.handleVoicemails(async () => d, () => true, () => false, new Date(at.getTime() + 5 * 60e3)), [])
   assert.equal((await (await req("GET")).json()).scheduled.length, 0)
   assert.equal([...mem.keys()].some((k) => k.startsWith("tracking/")), false)
 })
@@ -308,14 +327,14 @@ await test("number of attempts (↻ menu): validated, stored, kept by each resch
   await lib.placeDueCalls(new Date(at.getTime() + 60e3))
   const d = { status: "done", metadata: { phone_call: { call_result: "voicemail" } } }
   const now = new Date(at.getTime() + 5 * 60e3)
-  const r = await lib.handleVoicemails(async () => d, () => true, [], now)
+  const r = await lib.handleVoicemails(async () => d, () => true, () => false, now)
   assert.equal(r[0].attempt, 2)
   const l = (await (await req("GET")).json()).scheduled
   assert.equal(l[0].attempts, 3)
   mem.set("tracking/conv_a3", { ...l[0], attempt: 3, launchedAt: now.toISOString() })
   for (const k of [...mem.keys()]) if (k.startsWith("scheduled/")) mem.delete(k)
   for (const k of [...mem.keys()]) if (k.startsWith("tracking/") && k !== "tracking/conv_a3") mem.delete(k)
-  assert.deepEqual(await lib.handleVoicemails(async () => d, () => true, [], now), [])
+  assert.deepEqual(await lib.handleVoicemails(async () => d, () => true, () => false, now), [])
   // Attempts ignored when retry is off
   const o = (await (await req("POST", { to: "0199009876", mission, at: at.toISOString(), retry: false, attempts: 5 })).json()).scheduled
   assert.equal(o.retry, false)
