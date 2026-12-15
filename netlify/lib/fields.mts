@@ -81,6 +81,16 @@ export function isRunning(status: unknown, callResult: unknown, start: unknown, 
 export const callRunning = (c: any, d: any, now = Date.now()): boolean =>
   isRunning(d?.status ?? c?.status, d?.metadata?.phone_call?.call_result, c?.start_time_unix_secs ?? d?.metadata?.start_time_unix_secs, now)
 
+// Nobody picked up: line result "no_answer", or left "initiated" without any line result (see isRunning).
+// Only for a finished call (callRunning false). Busy and failed lines are not included.
+export function isNoAnswer(d: any): boolean {
+  const r = d?.metadata?.phone_call?.call_result
+  return r === "no_answer" || (d?.status === "initiated" && !LINE_FAILURES.includes(String(r ?? "")) && !d?.metadata?.call_duration_secs)
+}
+// Scheduled call to place again on the next open day: voicemail, nobody picked up or line busy
+export const isRetryable = (d: any): boolean =>
+  isVoicemail(d) || isNoAnswer(d) || d?.metadata?.phone_call?.call_result === "busy"
+
 // Status of a call, computed once here for the call log (sent by /api/usage) and the notifications.
 // fromResult: the status comes from "result", which already gives the reason (not repeated under it).
 export type StatusCode = "running" | "voicemail" | "busy" | "no_answer" | "failed" | "not_reached" | "success" | "none"

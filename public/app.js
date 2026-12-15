@@ -268,7 +268,7 @@ $("rows").addEventListener("click", async (e) => {
   }
 });
 
-// "#2", "#3"… badge: call rescheduled automatically after voicemail (attempt number)
+// "#2", "#3"… badge: call rescheduled automatically after voicemail, no answer or busy line (attempt number)
 const attemptBadge = (n) => (n > 1 ? `<b class="attempt" title="${esc(t("attemptTitle", n))}">#${n}</b>` : "");
 const tagCell = (tg, n) => `<td class="tag">${tg ? `<span title="${esc(tg)}">${esc(tg)}</span>` : ""}${attemptBadge(n)}</td>`;
 
@@ -617,14 +617,14 @@ document.querySelectorAll('input[name="when"]').forEach((r) => r.addEventListene
 }));
 ["call-to", "call-mission", "call-at"].forEach((id) => $(id).addEventListener("input", disarm));
 
-// Opening days (Schedule): on voicemail, the call is retried on the next day that is on.
+// Opening days (Schedule): on voicemail, no answer or busy line, the call is retried on the next day that is on.
 // Coded 1 = Monday … 7 = Sunday; all on = no restriction.
 const dayButtons = [...document.querySelectorAll("#days button[data-j]")];
 const activeDays = () => dayButtons.filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.dataset.j).join("");
 function setDays(j) {
   dayButtons.forEach((b) => b.setAttribute("aria-pressed", String(!j || j.includes(b.dataset.j))));
 }
-// ↻: max attempts on voicemail (10 by default); "off" (0): the call is placed only once
+// ↻: max attempts (10 by default); "off" (0): the call is placed only once
 const DEFAULT_ATTEMPTS = 10;
 const attempts = () => Number($("retry").value);
 function setRetry(n = DEFAULT_ATTEMPTS) {

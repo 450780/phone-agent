@@ -117,8 +117,8 @@ export async function placeCall(to: string, mission: string, tag: string | null 
 // ---- Scheduled calls ----
 // attempt: 1 when scheduled from the dashboard, then +1 at each rescheduling
 // days: opening days (see normalizeDays), absent = every day
-// retry: false = never rescheduled on voicemail (↻ off), absent = retry on
-// attempts: max number of attempts on voicemail, absent = MAX_ATTEMPTS; kept by each rescheduled call
+// retry: false = never rescheduled (↻ off), absent = retry on voicemail, no answer or busy line
+// attempts: max number of attempts, absent = MAX_ATTEMPTS; kept by each rescheduled call
 export type ScheduledCall = { id: string; to: string; mission: string; tag?: string | null; at: string; createdAt: string; attempt?: number; days?: string; retry?: false; attempts?: number }
 
 export async function schedule(
@@ -207,17 +207,17 @@ export function nextDaySameTime(at: Date, now = new Date(), days: string | null 
   return d
 }
 
-// Stable ID (UUID format): the same voicemail is never rescheduled twice
+// Stable ID (UUID format): the same call is never rescheduled twice
 const retryId = (conversationId: string) =>
   createHash("sha256").update("retry:" + conversationId).digest("hex").slice(0, 32).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5")
 
 const TRACKING_MAX_MS = 2 * 86_400_000 // conversation not found or never finished: tracking dropped after 2 days
 
 // Called by the scheduled function. detail(id): ElevenLabs conversation (or null if unavailable).
-// Call ended on voicemail → rescheduled (except at the last attempt or with retry off); otherwise tracking stops.
-export async function handleVoicemails(
+// Call ended on voicemail, not picked up or line busy → rescheduled (except at the last attempt or with retry off); otherwise tracking stops.
+export async function handleRetries(
   detail: (id: string) => Promise<any>,
-  isVoicemail: (d: any) => boolean,
+  isRetryable: (d: any) => boolean,
   isRunning: (d: any, now: number) => boolean,
   now = new Date(),
   deadline = Infinity, // ms: the remaining calls are checked on the next run
@@ -236,7 +236,7 @@ export async function handleVoicemails(
       continue
     }
     const attempt = (s.attempt ?? 1) + 1
-    if (s.retry !== false && isVoicemail(d) && attempt <= (s.attempts ?? MAX_ATTEMPTS)) {
+    if (s.retry !== false && isRetryable(d) && attempt <= (s.attempts ?? MAX_ATTEMPTS)) {
       const at = nextDaySameTime(new Date(s.at), now, s.days ?? null)
       await schedule(s.to, s.mission, at, s.tag ?? null, { attempt, id: retryId(conv), days: s.days ?? null, attempts: s.attempts ?? null })
       rescheduled.push({ id: conv, attempt, at: at.toISOString() })

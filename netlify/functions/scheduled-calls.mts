@@ -1,6 +1,6 @@
 import type { Config } from "@netlify/functions"
-import { placeDueCalls, handleVoicemails } from "../lib/calls.mts"
-import { isVoicemail, callRunning } from "../lib/fields.mts"
+import { placeDueCalls, handleRetries } from "../lib/calls.mts"
+import { isRetryable, callRunning } from "../lib/fields.mts"
 import { notifyEndedCalls } from "../lib/push.mts"
 import { updateLog, type Snapshot } from "../lib/log.mts"
 import { elevenLabs, conversationPath } from "../lib/http.mts"
@@ -8,12 +8,12 @@ import { elevenLabs, conversationPath } from "../lib/http.mts"
 // Every 5 minutes:
 // 1. places the scheduled calls that are due;
 // 2. updates the call log (index of the page's log, in Netlify Blobs);
-// 3. reschedules, on the next open day at the same time, scheduled calls that reached voicemail;
+// 3. reschedules, on the next open day at the same time, scheduled calls that reached voicemail, were not picked up or found the line busy;
 // 4. sends a push notification for each finished call (successful or not), once.
 // Each step is independent: one failing does not stop the others.
 // Time budget: Netlify stops a scheduled function at 30 s. Each step starts no new external request
 // after its deadline (a request lasts 5 s at most, a call 6 s); what is left waits for the next run.
-const BUDGET = { place: 10_000, details: 16_000, voicemails: 22_000, notifications: 24_000 }
+const BUDGET = { place: 10_000, details: 16_000, retries: 22_000, notifications: 24_000 }
 
 export default async () => {
   const t0 = Date.now()
@@ -39,10 +39,10 @@ export default async () => {
       if (d) return d
       return key ? elevenLabs(key)(conversationPath(id)) : null
     }
-    const r = await handleVoicemails(detail, isVoicemail, (d, now) => callRunning(null, d, now), new Date(), by(BUDGET.voicemails))
-    if (r.length) console.log("Voicemails rescheduled:", JSON.stringify(r))
+    const r = await handleRetries(detail, isRetryable, (d, now) => callRunning(null, d, now), new Date(), by(BUDGET.retries))
+    if (r.length) console.log("Calls rescheduled:", JSON.stringify(r))
   } catch (e: any) {
-    console.log("Voicemails: ", String(e?.message ?? e))
+    console.log("Retries: ", String(e?.message ?? e))
   }
   try {
     const n = await notifyEndedCalls(snapshot, by(BUDGET.notifications))
