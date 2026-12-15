@@ -3,8 +3,7 @@ import { getStore } from "@netlify/blobs"
 
 export type Store = {
   get(key: string, opts: { type: "json" }): Promise<any>
-  setJSON(key: string, value: unknown, opts?: { onlyIfMatch?: string; onlyIfNew?: boolean }): Promise<{ modified?: boolean } | void>
-  getWithMetadata?(key: string, opts: { type: "json" }): Promise<{ data: any; etag?: string } | null>
+  setJSON(key: string, value: unknown): Promise<unknown>
   delete(key: string): Promise<unknown>
   list(opts?: { prefix?: string }): Promise<{ blobs: { key: string }[] }>
 }

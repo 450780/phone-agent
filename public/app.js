@@ -386,7 +386,7 @@ $("rows").addEventListener("click", async (e) => {
   $("call-mission").value = m.text;
   setTag(c.tag);
   setDays(c.days);
-  setRetry();
+  setRepeat();
   document.querySelector('input[name="when"][value="now"]').checked = true;
   $("call-at").classList.add("hidden");
   $("days").classList.add("hidden");
@@ -544,6 +544,7 @@ function disarm() {
   armed = false;
   $("call-btn").classList.remove("confirm");
   $("call-btn").textContent = later() ? t("schedule") : t("call");
+  showPlan();
 }
 
 async function callApi(method, body, qs = "") {
@@ -584,7 +585,8 @@ function renderPending(d) {
     const date = `${dt.toLocaleDateString(loc(), { day: "numeric", month: "short" })}<br>${dt.toLocaleTimeString(loc(), { hour: "2-digit", minute: "2-digit" })}`;
     const m = p.mission || "";
     const st = p.ko ? `<span class="ko">${esc(t("failedLabel"))}</span>` : `<span class="running">${esc(t("scheduledLabel"))}</span>`;
-    const meta = [st, esc(tel(p.to)), p.days ? `<span title="${esc(t("openingDays"))}">${shortDays(p.days)}</span>` : "", p.retry === false ? `<s class="no-retry-mark" title="${esc(t("noRetry"))}">↻</s>` : "", p.retry !== false && p.attempts ? `<span title="${esc(t("attemptsMax"))}">↻ ${Number(p.attempts)}</span>` : "", p.ko && p.error ? esc(p.error) : ""].filter(Boolean).join(" · ");
+    // noRetry, attempts: calls scheduled before end dates existed
+    const meta = [st, esc(tel(p.to)), p.days ? `<span title="${esc(t("openingDays"))}">${shortDays(p.days)}</span>` : "", p.retry === false ? `<s class="no-retry-mark" title="${esc(t("noRetry"))}">↻</s>` : "", p.retry !== false && p.attempts ? `<span title="${esc(t("attemptsMax"))}">↻ ${Number(p.attempts)}</span>` : "", p.until > isoDay(dt) ? esc(t("until", new Date(`${p.until}T12:00`).toLocaleDateString(loc(), { day: "numeric", month: "short" }))) : "", p.perDay ? `<span title="${esc(t("perDayTitle"))}">${esc(t("perDay", Number(p.perDay)))}</span>` : "", p.ko && p.error ? esc(p.error) : "", !p.ko && p.postponed ? `${esc(t("postponed"))} ${esc(p.postponed)}` : ""].filter(Boolean).join(" · ");
     return `<tr class="openable scheduled-row" tabindex="0" aria-expanded="false">
     <td class="date">${date}</td>
     ${tagCell(p.tag, p.attempt)}
@@ -624,14 +626,49 @@ const activeDays = () => dayButtons.filter((b) => b.getAttribute("aria-pressed")
 function setDays(j) {
   dayButtons.forEach((b) => b.setAttribute("aria-pressed", String(!j || j.includes(b.dataset.j))));
 }
-// ↻: max attempts (10 by default); "off" (0): the call is placed only once
-const DEFAULT_ATTEMPTS = 10;
-const attempts = () => Number($("retry").value);
-function setRetry(n = DEFAULT_ATTEMPTS) {
-  $("retry").value = String(n);
-  $("days").classList.toggle("no-retry", !n);
+// Calls per day (one hour apart) and how long to keep trying
+const DEFAULT_SPAN = 7, MAX_CALLS = 20; // MAX_CALLS: same safety limit as the server
+function setRepeat(perDay = 1, span = DEFAULT_SPAN) {
+  $("per-day").value = String(perDay);
+  $("span").value = String(span);
 }
-$("retry").addEventListener("change", () => { setRetry(attempts()); disarm(); });
+["per-day", "span"].forEach((id) => $(id).addEventListener("change", disarm));
+setRepeat();
+const isoDay = (d) => d.toLocaleDateString("sv-SE"); // YYYY-MM-DD, local
+const dayShort = (d) => d.toLocaleDateString(loc(), { weekday: "short", day: "numeric", month: "short" });
+// Calls that the current settings would place if nobody ever answers: times of a day, last day, number of calls.
+// null: no date, or first day not on. Same rules as the server (never past midnight).
+function plan() {
+  const first = new Date($("call-at").value), open = activeDays();
+  const isOpen = (d) => open.includes(String(d.getDay() || 7));
+  if (isNaN(first) || !isOpen(first)) return null;
+  const times = [first];
+  for (let i = 1; i < Number($("per-day").value); i++) {
+    const d = new Date(first.getTime() + i * 3600e3);
+    if (isoDay(d) !== isoDay(first)) break;
+    times.push(d);
+  }
+  const span = Number($("span").value);
+  let last = first, days = 0;
+  // 3 days = 3 days that are on; weeks = calendar days
+  for (let i = 0; (span === 3 ? days < 3 : i < span) && days * times.length < MAX_CALLS; i++) {
+    const d = new Date(first);
+    d.setDate(d.getDate() + i);
+    if (isOpen(d)) { last = d; days++; }
+  }
+  return { first, times, last, days, calls: Math.min(days * times.length, MAX_CALLS) };
+}
+function showPlan() {
+  const p = later() ? plan() : null;
+  let text = "";
+  if (p) {
+    const hours = new Intl.ListFormat(loc()).format(p.times.map((d) => d.toLocaleTimeString(loc(), { hour: "2-digit", minute: "2-digit" })));
+    const day = dayShort(p.first);
+    text = p.calls === 1 ? t("planOne", day, hours) : p.days === 1 ? t("planDay", day, hours, p.calls) : t("planDays", day, hours, p.calls, dayShort(p.last), activeDays().length === 7);
+    text = text[0].toUpperCase() + text.slice(1);
+  } else if (later() && $("call-at").value) text = t("closedDay");
+  $("plan").textContent = text;
+}
 // ⓘ: collapsible explanation, closed by default
 $("days-info").addEventListener("click", () => {
   const open = $("days-help").classList.toggle("hidden") === false;
@@ -769,7 +806,7 @@ function resetForm() {
   $("call-at").value = "";
   setTag(null);
   setDays(null);
-  setRetry();
+  setRepeat();
   document.querySelector('input[name="when"][value="now"]').checked = true;
   $("call-at").classList.add("hidden");
   $("days").classList.add("hidden");
@@ -805,8 +842,7 @@ $("call").addEventListener("submit", async (e) => {
     const v = $("call-at").value;
     if (!v) return callMsg(t("pickDate"), true);
     at = new Date(v).toISOString();
-    const jd = String(new Date(v).getDay() || 7);
-    if (!activeDays().includes(jd)) return callMsg(t("closedDay"), true);
+    if (!plan()) return callMsg(t("closedDay"), true);
   }
   if (!armed) {
     armed = true;
@@ -818,7 +854,7 @@ $("call").addEventListener("submit", async (e) => {
   $("call-btn").disabled = true;
   callMsg(at ? t("scheduling") : t("launching"));
   const days = activeDays();
-  const d = await callApi("POST", { to, mission, tag: currentTag(), at, ...(at && days !== "1234567" ? { days } : {}), ...(at && !attempts() ? { retry: false } : {}), ...(at && attempts() && attempts() !== DEFAULT_ATTEMPTS ? { attempts: attempts() } : {}) });
+  const d = await callApi("POST", { to, mission, tag: currentTag(), at, ...(at && days !== "1234567" ? { days } : {}), ...(at ? { until: isoDay(plan().last), perDay: Number($("per-day").value) } : {}) });
   $("call-btn").disabled = false;
   disarm();
   if (!d) return;

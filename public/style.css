@@ -101,10 +101,10 @@ button.clear:hover, button.clear:focus-visible { opacity: 1; color: var(--ink); 
 .days { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .days button { font: inherit; font-size: 11px; width: 24px; height: 24px; padding: 0; border-radius: 12px; background: transparent; color: var(--muted); border: 1px solid var(--line); cursor: pointer; }
 .days button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
-.days .retry { margin-left: 8px; font: inherit; font-size: 11px; height: 24px; padding: 0 8px; border-radius: 12px; appearance: none; -webkit-appearance: none; background: var(--ink); color: var(--bg); border: 1px solid var(--ink); cursor: pointer; text-align: center; }
-.days.no-retry .retry { background: transparent; color: var(--muted); border-color: var(--line); }
-.days.no-retry button[data-j][aria-pressed="true"] { opacity: .45; } /* ↻ off: days no longer used for retries */
+.days-opts { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; font-size: 11px; } /* ×/day, duration and ⓘ stay on one line */
+.days select { font: inherit; font-size: 11px; height: 24px; padding: 0 10px; border-radius: 12px; appearance: none; -webkit-appearance: none; background: transparent; color: var(--ink); border: 1px solid var(--line); cursor: pointer; text-align: center; }
 .days .info, .days .info[aria-expanded] { border: 0; background: transparent; color: var(--muted); font-size: 13px; opacity: .7; }
+.plan { flex-basis: 100%; margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: var(--ink); }
 .days-help { flex-basis: 100%; margin-top: 4px; font-size: 11px; line-height: 1.5; color: color-mix(in srgb, var(--muted) 45%, var(--bg)); }
 .no-retry-mark { text-decoration: line-through; }
 .when input[type=datetime-local] { font-size: 13px; padding: 4px 0; color-scheme: light dark; }
@@ -287,6 +287,8 @@ sup.rank { margin-left: 2px; font-size: 9px; line-height: 0; color: var(--violet
   a.proof { display: inline-block; padding: 6px 8px; margin: -6px -8px -6px -4px; }
   .when label { min-height: 40px; }
   .days button { width: 32px; height: 32px; border-radius: 16px; }
+  .days select { height: 32px; border-radius: 16px; }
+  .days-opts { margin-left: 0; }
   .when input[type=radio] { width: 18px; height: 18px; }
   .models { row-gap: 16px; }
   .filters button, .tags button, .call .tags input { height: 34px; padding: 0 12px; }

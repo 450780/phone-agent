@@ -87,9 +87,20 @@ export function isNoAnswer(d: any): boolean {
   const r = d?.metadata?.phone_call?.call_result
   return r === "no_answer" || (d?.status === "initiated" && !LINE_FAILURES.includes(String(r ?? "")) && !d?.metadata?.call_duration_secs)
 }
-// Scheduled call to place again on the next open day: voicemail, nobody picked up or line busy
+// Picked up but no real exchange: the person never spoke (picked up and hung up), or the call was cut off
+// before any answer. Deliberately strict, so nobody is called again after a real exchange: no retry when "result"
+// holds answers or questions, when the person refused or asked to be called back, or for a wrong number.
+const RE_CUT_OFF = /interrompu|appel coup|communication coup|ligne coup|raccroch|interrupted|call (dropped|cut)|hung up/i
+const RE_EXCHANGED = /refus|d[ée]clin|rappel|call(ed)? back|faux num|num.?.?ro|wrong number|number/i
+export function isCutOff(d: any): boolean {
+  if (d?.status !== "done" || d?.metadata?.phone_call?.call_result === "failed") return false
+  const result = extractFields(d?.analysis?.data_collection_results ?? {}).result ?? ""
+  if (result) return !/·|\n/.test(result.trim()) && result.length <= 80 && RE_CUT_OFF.test(result) && !RE_EXCHANGED.test(result)
+  return Array.isArray(d?.transcript) && !d.transcript.some((x: any) => x?.role === "user" && /[\p{L}\d]/u.test(String(x?.message ?? "")))
+}
+// Scheduled call to place again: voicemail, nobody picked up, line busy or call cut off before any exchange
 export const isRetryable = (d: any): boolean =>
-  isVoicemail(d) || isNoAnswer(d) || d?.metadata?.phone_call?.call_result === "busy"
+  isVoicemail(d) || isNoAnswer(d) || d?.metadata?.phone_call?.call_result === "busy" || isCutOff(d)
 
 // Status of a call, computed once here for the call log (sent by /api/usage) and the notifications.
 // fromResult: the status comes from "result", which already gives the reason (not repeated under it).

@@ -6,8 +6,7 @@
 //   ELEVENLABS_PHONE_ID  ElevenLabs phone number used as caller (phnum_…)
 //   CALL_TAGS            (optional) tags shown above the call form, comma-separated
 //   CARD_LIMIT           (optional) spending cap shown under each credit tile, e.g. "5 €"
-//   TIME_ZONE            (optional) IANA time zone of the daily cap and voicemail retries, default Europe/Paris
-//   MAX_CALLS_PER_DAY    (optional) daily call limit, default 20
+//   TIME_ZONE            (optional) IANA time zone of the voicemail retries, default Europe/Paris
 
 export type Lang = "en" | "fr"
 
@@ -17,7 +16,6 @@ export const language = (): Lang => (env("LANGUAGE").toLowerCase().startsWith("f
 export const timeZone = () => env("TIME_ZONE") || "Europe/Paris"
 export const agentId = () => env("ELEVENLABS_AGENT_ID") || null
 export const phoneId = () => env("ELEVENLABS_PHONE_ID") || null
-export const maxCallsPerDay = () => Number(env("MAX_CALLS_PER_DAY")) || 20
 
 const DEFAULT_TAGS: Record<Lang, string[]> = {
   en: ["Doctor", "Dentist", "Pharmacy", "Vet", "Restaurant", "Shop", "Hairdresser", "Garage", "Tradesman", "Delivery", "Admin", "Bank", "Insurance", "Work", "Friend", "Family"],

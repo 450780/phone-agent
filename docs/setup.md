@@ -14,11 +14,13 @@ Interface in English or French. Calls to **French numbers only** (+33).
 ## Features
 
 - Call now, or schedule a call (1 minute to 30 days ahead), with opening days.
-- Automatic retry: a scheduled call that reaches voicemail, is not picked up or finds the line busy is placed again on the next open day, same time, up to the number of attempts chosen in the ↻ menu (off, 2, 3, 5, 10, 15 or 20; 10 by default).
+- Automatic retry: a scheduled call that reaches voicemail, is not picked up, finds the line busy or is cut off before any exchange is placed again, for 1 day, 3 days, 1 week or 2 weeks (1 week by default), on the days that are on. It stops as soon as someone answers, and after 20 calls at most.
+- 1 to 4 calls per day, one hour apart. The form sums up the plan before you confirm: times, last day, maximum number of calls.
+- A scheduled call that cannot be placed because ElevenLabs is not responding is postponed to the next try.
 - Log of every call: result, status, duration, transcript link, recording (listen or download, read live from ElevenLabs, no copy kept).
 - Credits left at ElevenLabs and Twilio, with battery-style gauges.
 - Push notifications at the end of each call (installable as an app on iPhone and Android).
-- Password-protected, daily call limit, strict security headers, not indexed by search engines.
+- Password-protected, strict security headers, not indexed by search engines.
 
 ## Setup (no code)
 
@@ -50,7 +52,6 @@ Interface in English or French. Calls to **French numbers only** (+33).
 | `TWILIO_DEPOSIT` | no | `20`: reference amount of the Twilio gauge |
 | `CARD_LIMIT` | no | `5 €`: shown under each credit tile |
 | `TIME_ZONE` | no | `Europe/Paris` (default) |
-| `MAX_CALLS_PER_DAY` | no | `20` (default) |
 
 Changing the VAPID keys means turning notifications on again on each device.
 
@@ -69,7 +70,7 @@ npm run check
 
 ## Costs
 
-You pay ElevenLabs (subscription credits) and Twilio (per minute) directly. Use prepaid credit or a card with a low spending cap: the dashboard shows what is left, it does not stop you from spending.
+You pay ElevenLabs (subscription credits) and Twilio (per minute) directly. Use prepaid credit or a card with a low spending cap: the dashboard shows what is left, it does not stop you from spending. There is no daily call limit; only the retries of a scheduled call are capped, at 20 calls.
 
 ## Legal
 

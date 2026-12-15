@@ -9,8 +9,11 @@ const I18N = {
     number: "Number", clear: "Clear", paste: "Paste",
     missionPlaceholder: "Describe your call to Claude, in your call-missions project, and paste here the mission it writes.",
     now: "Now", schedule: "Schedule", call: "Call", callAt: "Call date and time",
-    daysAria: "Opening days (automatic retry)", retryVoicemail: "Attempts on voicemail, no answer or busy", retryOff: "↻ off", howTitle: "How it works", howAria: "How scheduling works",
-    daysHelp: "Days: all on by default.<br>Call at the chosen time, on a day that is on.<br>↻ 2 to 20: voicemail, no answer or busy → call again on the next day that is on, same time, up to the chosen number of attempts (10 by default, badge #2, #3…). ↻ off: a single attempt.<br>Other failure or successful call → nothing is retried.",
+    daysAria: "Opening days (automatic retry)", during: "for", spanTitle: "Keep trying for", span1: "1 day", span3: "3 days", span7: "1 week", span14: "2 weeks", perDayTitle: "Calls per day, one hour apart", perDay: (n) => `${n}×/day`, howTitle: "How it works", howAria: "How scheduling works",
+    daysHelp: "Voicemail, no answer, busy or cut off → called again. As soon as someone answers, it stops.<br>3 days = 3 days that are on. 2× to 4×/day: one hour apart.<br>Call that cannot be placed (ElevenLabs not responding) → postponed.",
+    planOne: (d, h) => `A single call, ${d} at ${h}`, planDay: (d, h, n) => `${d} at ${h} · ${n} calls max`,
+    planDays: (d, h, n, end, all) => `${d} at ${h}, then every day${all ? "" : " that is on"} until ${end} · ${n} calls max`,
+    until: (d) => `until ${d}`,
     dayLetters: ["M", "T", "W", "T", "F", "S", "S"],
     dayNames: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
     log: "Log", filterAria: "Filter the log", all: "All", succeeded: "Succeeded", failures: "Failures", scheduled: "Scheduled",
@@ -41,7 +44,7 @@ const I18N = {
     elTitle: (used, limit, reset) => `ElevenLabs: ${used} / ${limit} credits used` + (reset ? ` · reset on ${reset}` : ""),
     twTitle: (spent) => `Twilio: ${spent} spent this month`,
     cancel: "Cancel", clearFailed: "Clear", scheduledLabel: "Scheduled", failedLabel: "Failed",
-    openingDays: "Opening days", noRetry: "No automatic retry", attemptsMax: "Max attempts",
+    openingDays: "Opening days", noRetry: "No automatic retry", postponed: "Postponed:", attemptsMax: "Max attempts",
     clipboardEmpty: "Clipboard is empty.", pasteRefused: "Paste blocked by the browser: long-press in the field, then Paste.",
     enterNumber: "Enter a number.", writeMission: "Write the mission.", missionTooLong: (n) => `Mission too long (${n} characters max).`,
     pickDate: "Pick the date and time.", closedDay: "This day is marked closed.",
@@ -61,8 +64,11 @@ const I18N = {
     number: "Numéro", clear: "Effacer", paste: "Coller",
     missionPlaceholder: "Ouvre l'app Claude, va dans ton projet de missions et décris ton appel. Colle ici la mission qu'il rédige.",
     now: "Maintenant", schedule: "Programmer", call: "Appeler", callAt: "Date et heure de l'appel",
-    daysAria: "Jours d'ouverture (reprise automatique)", retryVoicemail: "Essais si répondeur, sans réponse ou occupé", retryOff: "↻ Sans", howTitle: "Fonctionnement", howAria: "Fonctionnement de la programmation",
-    daysHelp: "Jours : tous activés par défaut.<br>Appel à l'heure choisie, un jour allumé.<br>↻ 2 à 20 : répondeur, pas de réponse ou occupé → rappel au prochain jour allumé, même heure, jusqu'au nombre d'essais choisi (10 par défaut, badge #2, #3…). ↻ Sans : un seul essai.<br>Autre échec ou appel abouti → rien n'est relancé.",
+    daysAria: "Jours d'ouverture (reprise automatique)", during: "pendant", spanTitle: "Durée des rappels", span1: "1 jour", span3: "3 jours", span7: "1 semaine", span14: "2 semaines", perDayTitle: "Appels par jour, à 1 h d'intervalle", perDay: (n) => `${n}×/jour`, howTitle: "Fonctionnement", howAria: "Fonctionnement de la programmation",
+    daysHelp: "Répondeur, pas de réponse, occupé ou coupé → rappel. Dès que quelqu'un répond, tout s'arrête.<br>3 jours = 3 jours allumés. 2× à 4×/jour : à 1 h d'intervalle.<br>Appel impossible à lancer (ElevenLabs ne répond pas) → reporté.",
+    planOne: (d, h) => `Un seul appel, ${d} à ${h}`, planDay: (d, h, n) => `${d} à ${h} · ${n} appels max`,
+    planDays: (d, h, n, end, all) => `${d} à ${h}, puis chaque jour${all ? "" : " allumé"} jusqu'au ${end} · ${n} appels max`,
+    until: (d) => `jusqu'au ${d}`,
     dayLetters: ["L", "M", "M", "J", "V", "S", "D"],
     dayNames: ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"],
     log: "Journal", filterAria: "Filtrer le journal", all: "Tous", succeeded: "Réussis", failures: "Échecs", scheduled: "Programmés",
@@ -93,7 +99,7 @@ const I18N = {
     elTitle: (used, limit, reset) => `ElevenLabs : ${used} / ${limit} crédits utilisés` + (reset ? ` · remise à zéro le ${reset}` : ""),
     twTitle: (spent) => `Twilio : ${spent} dépensés ce mois`,
     cancel: "Annuler", clearFailed: "Effacer", scheduledLabel: "Programmé", failedLabel: "Échec",
-    openingDays: "Jours d'ouverture", noRetry: "Sans reprise automatique", attemptsMax: "Essais max",
+    openingDays: "Jours d'ouverture", noRetry: "Sans reprise automatique", postponed: "Reporté :", attemptsMax: "Essais max",
     clipboardEmpty: "Presse-papiers vide.", pasteRefused: "Collage refusé par le navigateur : appui long dans le champ puis Coller.",
     enterNumber: "Indique un numéro.", writeMission: "Écris la mission.", missionTooLong: (n) => `Mission trop longue (${n} caractères max).`,
     pickDate: "Choisis la date et l'heure.", closedDay: "Ce jour est marqué fermé.",
@@ -127,6 +133,7 @@ function applyLanguage() {
   document.querySelectorAll("[data-i18n-title]").forEach((el) => { el.title = t(el.dataset.i18nTitle); });
   document.querySelectorAll("[data-i18n-aria]").forEach((el) => { el.setAttribute("aria-label", t(el.dataset.i18nAria)); });
   document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
+  document.querySelectorAll("#per-day option").forEach((o) => { o.textContent = t("perDay", o.value); });
   const names = t("dayNames"), letters = t("dayLetters");
   document.querySelectorAll("#days button[data-j]").forEach((b) => {
     const i = Number(b.dataset.j) - 1;
