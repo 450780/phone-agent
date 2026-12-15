@@ -74,7 +74,7 @@ You pay ElevenLabs (subscription credits) and Twilio (per minute) directly. Use 
 
 ## Legal
 
-Recording and AI calls are regulated in many countries: tell the people you call that they are talking to an AI assistant (the template prompt does), and check local rules before use.
+Recording and AI calls are regulated in many countries: check local rules before use. The template prompt says it is a virtual assistant only when asked; if you must tell people from the start, see **Disclosure** in [`docs/agent-prompt.md`](agent-prompt.md).
 
 ## License
 
