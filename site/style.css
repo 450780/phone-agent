@@ -1,7 +1,7 @@
 /* Dashboard – Phone agent. Plain, minimalist. Spacing: 4 / 8 / 16 / 24 / 32 px. */
-:root { --bg:#fafaf8; --ink:#1c1c1a; --muted:#8a8984; --line:#e8e7e3; --track:#eeede9; --warn:#a35a18; --violet:#7a5bc0; --bad:#a33a2f; --ok:#2f6b4f; }
+:root { --bg:#fafaf8; --ink:#1c1c1a; --muted:#8a8984; --line:#e8e7e3; --track:#eeede9; --warn:#a35a18; --bad:#a33a2f; --ok:#2f6b4f; }
 @media (prefers-color-scheme: dark) {
-  :root { --bg:#141413; --ink:#efeee9; --muted:#8f8e88; --line:#2a2a27; --track:#262623; --warn:#e0a060; --violet:#b29ce6; --bad:#e07a6e; --ok:#7fbfa0; }
+  :root { --bg:#141413; --ink:#efeee9; --muted:#8f8e88; --line:#2a2a27; --track:#262623; --warn:#e0a060; --bad:#e07a6e; --ok:#7fbfa0; }
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
@@ -187,9 +187,6 @@ button.dl:disabled { opacity: .3; cursor: default; }
 #log-body { margin-bottom: 40px; }
 .call-body { display: contents; }
 .log-head:has(.closed) { margin-bottom: 40px; }
-/* Artificial Analysis benchmark rank: small violet superscript, legend below */
-sup.rank { margin-left: 2px; font-size: 9px; line-height: 0; color: var(--violet); }
-.rank-legend { margin: -24px 0 24px; font-size: 10px; color: color-mix(in srgb, var(--violet) 65%, var(--bg)); }
 .models::before, .models::after { content: ""; position: absolute; left: 10px; transform: translateX(-50%); pointer-events: none; }
 .models::before { top: 10px; bottom: 10px; width: 1px; background: var(--line); }
 .models::after { top: 10px; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%; background: var(--warn); animation: path 8s ease-in-out infinite; }
@@ -308,7 +305,6 @@ sup.rank { margin-left: 2px; font-size: 9px; line-height: 0; color: var(--violet
   .pipe-title { margin-top: 32px; }
   .pipe-title.closed { margin-bottom: 32px; }
   #log-body { margin-bottom: 32px; }
-  .rank-legend { margin-top: -16px; }
   .call { border: 0; border-radius: 0; padding: 0; margin: 24px 0 32px; }
   .filters { width: 100%; }
   /* Section titles: full-width buttons, 8 px below a closed section */

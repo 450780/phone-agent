@@ -110,11 +110,11 @@
       <button type="button" class="link prompt-btn hidden" id="prompt-btn" aria-expanded="false" aria-controls="prompt-sys" data-i18n="systemPrompt">System prompt</button>
       <a class="m" id="m-tts" href="https://artificialanalysis.ai/text-to-speech/models" target="_blank" rel="noopener">
         <span class="ic"><svg viewBox="0 0 32 32" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h13M9.5 7v18"/><path d="M19.5 11.5q3 4.5 0 9"/><path class="acc" d="M24 8q6 8 0 16"/></svg></span>
-        <span class="nm"><span id="m-tts-nm">–</span><sup class="rank" title="Text-to-speech benchmark rank" data-i18n-title="ttsRank">2</sup></span><span class="ty" id="m-tts-ty">TTS · voice</span>
+        <span class="nm" id="m-tts-nm">–</span><span class="ty" id="m-tts-ty">TTS · voice</span>
       </a>
       <!-- Discreet frame around LLM ⇄ TTS; the round button on the right switches to the Realtime alternative (not active) -->
       <div class="frame" aria-hidden="true"></div>
-      <a class="rt" href="https://artificialanalysis.ai/speech-to-speech" target="_blank" rel="noopener" title="Speech-to-speech ranking (Artificial Analysis)" data-i18n-title="rtTitle"><svg viewBox="0 0 32 32" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="16" cy="16" r="13" stroke-dasharray="3 3.5"/><line x1="10" y1="14" x2="10" y2="18"/><line x1="13.5" y1="11" x2="13.5" y2="21"/><line x1="17" y1="13" x2="17" y2="19"/><line x1="20.5" y1="10" x2="20.5" y2="22"/><line x1="24" y1="14.5" x2="24" y2="17.5"/></svg><span>Eleven Realtime v1 Max<sup class="rank" title="Speech-to-speech benchmark rank" data-i18n-title="stsRank">8</sup></span></a>
+      <a class="rt" href="https://artificialanalysis.ai/speech-to-speech" target="_blank" rel="noopener" title="Speech-to-speech ranking (Artificial Analysis)" data-i18n-title="rtTitle"><svg viewBox="0 0 32 32" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="16" cy="16" r="13" stroke-dasharray="3 3.5"/><line x1="10" y1="14" x2="10" y2="18"/><line x1="13.5" y1="11" x2="13.5" y2="21"/><line x1="17" y1="13" x2="17" y2="19"/><line x1="20.5" y1="10" x2="20.5" y2="22"/><line x1="24" y1="14.5" x2="24" y2="17.5"/></svg><span>Eleven Realtime v1 Max</span></a>
       <span class="ty rt-ty" aria-hidden="true">STS · speech-to-speech</span>
       <button type="button" class="switch" id="switch" aria-pressed="false" title="Alternative not active: Eleven Realtime v1 Max" aria-label="Show the alternative not active: Eleven Realtime v1 Max" data-i18n-title="switchTitle" data-i18n-aria="switchAria"><svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13V3M2.5 5.5L5 3l2.5 2.5"/><path d="M11 3v10M8.5 10.5L11 13l2.5-2.5"/></svg></button>
       </div>
@@ -124,8 +124,6 @@
         <span class="nm" id="m-analysis-nm">–</span><span class="ty" data-i18n="summaryType">LLM · summary</span>
       </a>
     </div>
-    <!-- Explains the small violet numbers -->
-    <p class="rank-legend" data-i18n="rankLegend">* benchmark rank</p>
     </div>
   </section>
 </main>

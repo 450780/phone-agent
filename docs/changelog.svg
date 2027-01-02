@@ -25,7 +25,7 @@
       <tspan x="60" dy="20">Automatic retry is a checkbox, also for scheduled calls</tspan>
       <tspan x="60" dy="20">A scheduled call is placed once unless it is ticked</tspan>
       <tspan x="60" dy="20">On a phone, section titles are full-width buttons</tspan>
-      <tspan x="60" dy="20">Pros and cons removed under Pipeline</tspan></text>
+      <tspan x="60" dy="20">Pros, cons and benchmark ranks removed in Pipeline</tspan></text>
   </g>
 
   <g transform="translate(24 190)">
