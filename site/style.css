@@ -1,7 +1,7 @@
 /* Dashboard – Phone agent. Plain, minimalist. Spacing: 4 / 8 / 16 / 24 / 32 px. */
-:root { --bg:#fafaf8; --ink:#1c1c1a; --muted:#8a8984; --line:#e8e7e3; --track:#eeede9; --warn:#a35a18; --bad:#a33a2f; --ok:#2f6b4f; }
+:root { --bg:#fafaf8; --ink:#1c1c1a; --muted:#8a8984; --line:#e8e7e3; --track:#eeede9; --accent:#7a5bc0; --bad:#a33a2f; --ok:#2f6b4f; }
 @media (prefers-color-scheme: dark) {
-  :root { --bg:#141413; --ink:#efeee9; --muted:#8f8e88; --line:#2a2a27; --track:#262623; --warn:#e0a060; --bad:#e07a6e; --ok:#7fbfa0; }
+  :root { --bg:#141413; --ink:#efeee9; --muted:#8f8e88; --line:#2a2a27; --track:#262623; --accent:#b29ce6; --bad:#e07a6e; --ok:#7fbfa0; }
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
@@ -11,7 +11,7 @@ h1, h2 { font-size: 15px; font-weight: 600; margin: 0; }
 .hidden { display:none !important; }
 .muted { color: var(--muted); font-size: 13px; }
 .err { color: var(--bad); font-size: 13px; }
-.ok { color: var(--ok); } .ko { color: var(--bad); } .running { color: var(--warn); }
+.ok { color: var(--ok); } .ko { color: var(--bad); } .running { color: var(--accent); }
 a, button.link { color: var(--muted); font: inherit; font-size: 13px; background:none; border:0; padding:0; cursor:pointer; text-decoration: none; }
 a:hover, button.link:hover { color: var(--ink); }
 
@@ -63,8 +63,8 @@ button.link.bell.on .bell-body { fill: currentColor; }
 .models .m:hover .nm { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
 .models .m:hover .ic svg { transform: rotate(-8deg); }
 .models .ic svg { transform-origin: 50% 80%; transition: transform .2s; }
-.acc { stroke: var(--warn); }
-.bot-spark { fill: var(--warn); animation: spark 2.4s ease-in-out infinite; }
+.acc { stroke: var(--accent); }
+.bot-spark { fill: var(--accent); animation: spark 2.4s ease-in-out infinite; }
 @keyframes spark { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
 
 /* ---- Call form ("Agent") ---- */
@@ -112,7 +112,7 @@ button.clear:hover, button.clear:focus-visible { opacity: 1; color: var(--ink); 
 .when input[type=datetime-local] { font-size: 13px; padding: 4px 0; color-scheme: light dark; }
 #call-btn { font: inherit; font-size: 14px; font-weight: 600; background: var(--ink); color: var(--bg); border: 0; padding: 0 24px; height: 40px; border-radius: 6px; cursor: pointer; }
 #call-btn:disabled { opacity: .5; cursor: default; }
-#call-btn.confirm { background: var(--warn); }
+#call-btn.confirm { background: var(--accent); }
 #call-msg { margin: -8px 0 0; }
 
 /* ---- Call log ---- */
@@ -128,7 +128,7 @@ td strong { font-weight: 600; }
 td.date { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; padding-top: 12px; }
 td.tag { font-size: 11px; color: var(--muted); padding-top: 12px; }
 td.tag span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-td.tag .attempt { display: block; margin-top: 2px; font-size: 10px; font-weight: 600; color: var(--warn); font-variant-numeric: tabular-nums; }
+td.tag .attempt { display: block; margin-top: 2px; font-size: 10px; font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }
 td.right { font-size: 11px; color: var(--muted); }
 td.right .r { display:flex; flex-direction:column; align-items:flex-end; gap: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; padding-top: 2px; }
 /* Day separator: stuck to the top of the screen while scrolling (opaque background, line as a shadow since the border does not follow) */
@@ -189,7 +189,7 @@ button.dl:disabled { opacity: .3; cursor: default; }
 .log-head:has(.closed) { margin-bottom: 40px; }
 .models::before, .models::after { content: ""; position: absolute; left: 10px; transform: translateX(-50%); pointer-events: none; }
 .models::before { top: 10px; bottom: 10px; width: 1px; background: var(--line); }
-.models::after { top: 10px; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%; background: var(--warn); animation: path 8s ease-in-out infinite; }
+.models::after { top: 10px; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%; background: var(--accent); animation: path 8s ease-in-out infinite; }
 .models .ic { position: relative; z-index: 1; background: var(--bg); }
 .models #m-claude .ic { animation: e-claude 8s infinite; }
 .models #m-llm .ic { animation: e-llm 8s infinite; }
@@ -253,23 +253,23 @@ button.dl:disabled { opacity: .3; cursor: default; }
 @keyframes path-alt {
   0% { top: 10px; opacity: 0; } 3% { opacity: 1; }
   12% { top: calc(64px + var(--extra, 0px) / 2); }
-  12%, 22%, 32%, 42%, 52% { transform: translateX(-50%); box-shadow: 0 0 0 0 color-mix(in srgb, var(--warn) 40%, transparent); }
-  17%, 27%, 37%, 47% { transform: translateX(-50%) scale(1.6); box-shadow: 0 0 0 4px color-mix(in srgb, var(--warn) 0%, transparent); }
+  12%, 22%, 32%, 42%, 52% { transform: translateX(-50%); box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 40%, transparent); }
+  17%, 27%, 37%, 47% { transform: translateX(-50%) scale(1.6); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 0%, transparent); }
   52% { top: calc(64px + var(--extra, 0px) / 2); }
   62% { top: calc(10px + var(--wire)); opacity: 1; }
   72%, 100% { top: calc(10px + var(--wire)); opacity: 0; }
 }
-@keyframes e-rt { 0%, 9%, 55%, 100% { color: var(--muted); } 12%, 52% { color: var(--warn); } }
-@keyframes e-claude { 0%, 100% { color: var(--warn); transform: scale(1.18); } 7%, 93% { color: var(--ink); transform: none; } }
+@keyframes e-rt { 0%, 9%, 55%, 100% { color: var(--muted); } 12%, 52% { color: var(--accent); } }
+@keyframes e-claude { 0%, 100% { color: var(--accent); transform: scale(1.18); } 7%, 93% { color: var(--ink); transform: none; } }
 @keyframes e-llm {
   0%, 10%, 18%, 26%, 34%, 42%, 50%, 100% { color: var(--ink); transform: none; }
-  13%, 29%, 45% { color: var(--warn); transform: scale(1.18); }
+  13%, 29%, 45% { color: var(--accent); transform: scale(1.18); }
 }
 @keyframes e-tts {
   0%, 18%, 26%, 34%, 42%, 50%, 58%, 100% { color: var(--ink); transform: none; }
-  21%, 37%, 53% { color: var(--warn); transform: scale(1.18); }
+  21%, 37%, 53% { color: var(--accent); transform: scale(1.18); }
 }
-@keyframes e-analysis { 0%, 60%, 72%, 100% { color: var(--ink); transform: none; } 63% { color: var(--warn); transform: scale(1.18); } }
+@keyframes e-analysis { 0%, 60%, 72%, 100% { color: var(--ink); transform: none; } 63% { color: var(--accent); transform: scale(1.18); } }
 @media (prefers-reduced-motion: reduce) { button.dl.load, .bot-spark, .models::after, .models .ic { animation: none; } .models::after { display: none; } .models .ic svg, .models .switch svg, .models .rt { transition: none; } .models .rt svg { animation: none; } }
 
 /* ---- Touch screens: targets of at least ~40 px without changing the look ---- */

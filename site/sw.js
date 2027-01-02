@@ -10,8 +10,8 @@ self.addEventListener("push", (e) => {
   e.waitUntil(self.registration.showNotification(d.title || "📞", {
     body: d.body || "",
     tag: d.tag || undefined,
-    icon: "/icon-192.png",
-    badge: "/icon-192.png",
+    icon: "/robot-192.png",
+    badge: "/robot-192.png",
     data: { url: d.url || "/" },
   }));
 });
