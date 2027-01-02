@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>phone-agent, the film</title>
+<style>
+@font-face { font-family: Geist; font-weight: 100 900; src: url(/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2) format("woff2"); }
+@font-face { font-family: "Geist Mono"; font-weight: 100 900; src: url(/node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2) format("woff2"); }
+:root { --ink: #141413; --soft: #62625d; --paper: #f7f7f4; --orange: #ff4d12; }
+* { box-sizing: border-box; margin: 0; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; }
+canvas, #text, #wires { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+#text { font: 500 40px/1.35 Geist, sans-serif; color: var(--ink); letter-spacing: -0.015em; }
+#text > div { position: absolute; white-space: nowrap; }
+.ln { display: block; overflow: hidden; padding: 0.06em 0.06em 0.16em; margin: -0.06em -0.06em -0.16em; }
+.ln > span { display: block; }
+.dark { color: var(--paper); }
+.h0 { font-size: 160px; line-height: 1; font-weight: 640; letter-spacing: -0.045em; }
+.h1 { font-size: 100px; line-height: 1.06; font-weight: 620; letter-spacing: -0.045em; }
+.p { font-size: 40px; line-height: 1.34; }
+.soft { color: var(--soft); }
+.grey { color: #a3a39d; }
+.note { font-size: 30px; line-height: 1.45; color: var(--soft); }
+.log { font-size: 44px; font-weight: 500; }
+.log i { display: inline-block; width: 260px; font-style: normal; color: #94948e; font-variant-numeric: tabular-nums; }
+/* Conversation */
+.say { font-size: 58px; line-height: 1.18; font-weight: 560; letter-spacing: -0.03em; }
+.say small { display: flex; align-items: center; gap: 14px; font-size: 30px; font-weight: 500; letter-spacing: -0.01em; color: var(--soft); margin-bottom: 14px; }
+.say small::before { content: ""; width: 16px; height: 16px; border-radius: 50%; background: var(--ink); }
+.say.a small::before { background: var(--orange); }
+.say.h { text-align: right; }
+.say.h small { flex-direction: row-reverse; }
+.say em { font-style: normal; display: inline-block; white-space: pre; }
+.rule { left: 150px; top: 960px; font-size: 38px; font-weight: 500; }
+/* Command to paste */
+.cmd { font: 500 31px/1.4 "Geist Mono", monospace; letter-spacing: -0.03em; background: var(--ink); color: var(--paper); border-radius: 18px; padding: 26px 32px; }
+.cmd u { display: inline-block; width: 0.58em; height: 1.12em; background: var(--orange); vertical-align: -0.2em; margin-left: 2px; }
+/* Plate labels */
+.lay b { display: block; font-size: 46px; font-weight: 620; letter-spacing: -0.035em; line-height: 1.1; }
+.lay b span { font-size: 27px; font-weight: 500; letter-spacing: -0.01em; color: var(--soft); margin-left: 14px; }
+.lay p { font-size: 30px; line-height: 1.3; color: var(--soft); }
+#wires path { fill: none; stroke: var(--ink); stroke-width: 2; }
+#wires circle { fill: var(--ink); }
+</style>
+<script type="importmap">{ "imports": { "three": "/node_modules/three/build/three.module.js", "three/addons/": "/node_modules/three/examples/jsm/" } }</script>
+</head>
+<body>
+<canvas id="gl" width="1920" height="1080"></canvas>
+<svg id="wires" viewBox="0 0 1920 1080"></svg>
+<div id="text"></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
