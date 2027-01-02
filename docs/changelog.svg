@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="986" viewBox="0 0 480 986" role="img" aria-labelledby="t d">
+  <title id="t">Changelog</title>
+  <desc id="d">Changes made in this repository, newest first, from 2 January 2027 to 6 December 2026.</desc>
+  <!-- One group per day, newest first. New day: add a group on top, shift the groups below, raise height and viewBox.
+       Drawings only where they explain something. No personal data. -->
+  <style>
+    text { font: 13px/1 -apple-system, "Segoe UI", system-ui, "Helvetica Neue", Arial, sans-serif; fill: #efeee9; }
+    .h { font-size: 15px; font-weight: 600; }
+    .d, .s { fill: #8f8e88; }
+    .d { font-size: 12px; }
+    .s { font-size: 11px; }
+    .m { text-anchor: middle; }
+    .box { fill: none; stroke: #3a3a36; }
+    .l { fill: none; stroke: #8f8e88; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
+    .warn { fill: #e0a060; } .violet { fill: #b29ce6; } .ok { fill: #7fbfa0; } .bad { fill: #e07a6e; }
+    .l.ok { fill: none; stroke: #7fbfa0; stroke-width: 1.6; } .l.bad { fill: none; stroke: #e07a6e; }
+  </style>
+  <rect width="480" height="986" rx="10" fill="#141413"/>
+  <text class="h" x="24" y="36">Changelog</text>
+  <text class="d" x="456" y="36" text-anchor="end">2026 – 2027</text>
+
+  <g transform="translate(24 76)">
+    <text class="d">2 Jan</text>
+    <text><tspan x="60">Runs on your own Linux machine</tspan>
+      <tspan x="60" dy="20">Automatic retry is a checkbox, also for scheduled calls</tspan>
+      <tspan x="60" dy="20">A scheduled call is placed once unless it is ticked</tspan>
+      <tspan x="60" dy="20">On a phone, section titles are full-width buttons</tspan>
+      <tspan x="60" dy="20">Pros and cons removed under Pipeline</tspan></text>
+  </g>
+
+  <g transform="translate(24 190)">
+    <text class="d">26 Dec</text>
+    <text><tspan x="60">Hang up button in the dashboard</tspan>
+      <tspan x="60" dy="20">The agent knows the date and time of the call</tspan>
+      <tspan x="60" dy="20">Optional automatic retry for a call placed now</tspan>
+      <tspan x="60" dy="20">Page refreshes by itself during a call</tspan>
+      <tspan x="60" dy="20">Warning when a call may not have been placed</tspan>
+      <tspan x="60" dy="20">The agent waits for the goodbye before hanging up</tspan>
+      <tspan x="60" dy="20">Questions it cannot answer are passed on</tspan>
+      <tspan x="60" dy="20">Wrong numbers handled politely</tspan></text>
+  </g>
+
+  <g transform="translate(24 364)">
+    <text class="d">22 Dec</text>
+    <text x="60">Code cleanup, same behaviour</text>
+  </g>
+
+  <g transform="translate(24 398)">
+    <text class="d">16 Dec</text>
+    <text><tspan x="60">First sentence says what, for whom and when</tspan>
+      <tspan x="60" dy="20">An appointment needs a day, a date and an exact time</tspan></text>
+    <!-- Drawing: the agent's first sentence -->
+    <g transform="translate(60 36)">
+      <path class="box" d="M8 .5H264a8 8 0 0 1 8 8V44a8 8 0 0 1-8 8H28L18 61V52H8a8 8 0 0 1-8-8V8.5a8 8 0 0 1 8-8Z"/>
+      <text x="14" y="22">“Hello, I’m calling to book <tspan class="warn">a check-up</tspan></text>
+      <text x="14" y="40">for <tspan class="ok">Alex</tspan>, if possible <tspan class="violet">this week</tspan>.”</text>
+      <text class="s" x="34" y="70"><tspan class="warn">what</tspan> · <tspan class="ok">for whom</tspan> · <tspan class="violet">when</tspan></text>
+    </g>
+  </g>
+
+  <g transform="translate(24 542)">
+    <text class="d">15 Dec</text>
+    <text><tspan x="60">Automatic retry: no answer, busy line, call cut off</tspan>
+      <tspan x="60" dy="20">Up to 4 calls a day, one hour apart</tspan>
+      <tspan x="60" dy="20">Retries run until a chosen date</tspan></text>
+    <!-- Drawing: two calls a day until someone answers -->
+    <g transform="translate(60 56)">
+      <text class="s m" x="42" y="10">Mon</text><text class="s m" x="162" y="10">Tue</text><text class="s m" x="300" y="10">until Fri</text>
+      <path class="l" d="M26 28H58M78 28H126M146 28H176"/>
+      <path class="l" stroke-dasharray="1 5" d="M200 28H292"/>
+      <path class="l bad" d="M12 24l8 8m0-8l-8 8M64 24l8 8m0-8l-8 8M132 24l8 8m0-8l-8 8"/>
+      <path class="l ok" d="M183 28l4 4 7-8"/>
+      <path class="l" d="M300 22V34"/>
+      <text class="s m" x="16" y="50">10:00</text><text class="s m" x="68" y="50">11:00</text>
+      <text class="s m" x="136" y="50">10:00</text><text class="s m ok" x="188" y="50">answered</text>
+    </g>
+    <text><tspan x="60" y="136">Daily call limit removed</tspan>
+      <tspan x="60" dy="20">Unanswered calls no longer stuck as running</tspan>
+      <tspan x="60" dy="20">The agent no longer introduces itself</tspan></text>
+  </g>
+
+  <g transform="translate(24 752)">
+    <text class="d">11 Dec</text>
+    <text x="60">Per-call price removed</text>
+  </g>
+
+  <g transform="translate(24 786)">
+    <text class="d">6 Dec</text>
+    <text x="60">Type check and tests before every deploy</text>
+    <!-- Drawing: a failed check stops the deploy -->
+    <g transform="translate(60 14)">
+      <rect class="box" x=".5" y=".5" width="52" height="24" rx="6"/><text class="s m" x="26.5" y="16.5">push</text>
+      <path class="l" d="M60 12.5H82m-4-4l4 4-4 4"/>
+      <rect class="box" x="90.5" y=".5" width="84" height="24" rx="6"/><text class="s m" x="132.5" y="16.5">check + tests</text>
+      <path class="l ok" d="M182 12.5H204m-4-4l4 4-4 4"/><text class="s ok" x="212" y="16.5">live</text>
+      <path class="l bad" d="M132.5 32V46H204m-4-4l4 4-4 4"/><text class="s bad" x="212" y="50">not deployed</text>
+    </g>
+    <text><tspan x="60" y="92">ElevenLabs plan and its end date shown in Credits</tspan>
+      <tspan x="60" dy="20">Retry button keeps the full mission</tspan>
+      <tspan x="60" dy="20">Voicemail retries: number of attempts to choose</tspan>
+      <tspan x="60" dy="20">Faster dashboard: one request on load</tspan>
+      <tspan x="60" dy="20">First release: dashboard, call log, scheduled calls</tspan></text>
+  </g>
+</svg>

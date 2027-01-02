@@ -1,0 +1,35 @@
+# /etc/caddy/Caddyfile: serves the page, passes /api on to the server.
+# Only answers the devices of your Tailscale network: nothing is open to the Internet.
+{
+	# Before everything else, also before /api
+	order abort first
+}
+
+# Name of the machine in Tailscale. Caddy gets its certificate from Tailscale by itself.
+my-machine.my-tailnet.ts.net {
+	@outside not remote_ip 100.64.0.0/10 fd7a:115c:a1e0::/48
+	abort @outside
+
+	header {
+		Strict-Transport-Security "max-age=63072000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		X-Robots-Tag "noindex, nofollow"
+		Referrer-Policy no-referrer
+		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; media-src 'self' blob: data:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	}
+
+	handle /api/* {
+		request_body {
+			max_size 64KB
+		}
+		reverse_proxy unix//run/phone-agent-api.sock
+	}
+	handle {
+		root * /opt/phone-agent/site
+		encode gzip
+		# Checked at each visit: an update shows at once
+		header Cache-Control no-cache
+		file_server
+	}
+}

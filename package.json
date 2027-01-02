@@ -1,0 +1,13 @@
+{
+  "name": "phone-agent",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "for f in tests/*.test.mts; do node $f || exit 1; done",
+    "typecheck": "tsc -p ."
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.3"
+  }
+}

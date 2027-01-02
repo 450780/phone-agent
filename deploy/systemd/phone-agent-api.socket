@@ -1,0 +1,11 @@
+[Unit]
+Description=Socket of the phone agent API
+
+# Only Caddy can open it, there is no port. The API starts at the first visit.
+[Socket]
+ListenStream=/run/phone-agent-api.sock
+SocketUser=caddy
+SocketMode=0600
+
+[Install]
+WantedBy=sockets.target

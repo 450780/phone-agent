@@ -1,0 +1,8 @@
+[Unit]
+Description=Every 5 minutes: scheduled phone calls, call log and notifications
+
+[Timer]
+OnCalendar=*:0/5
+
+[Install]
+WantedBy=timers.target

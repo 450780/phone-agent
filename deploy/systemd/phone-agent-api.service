@@ -1,0 +1,41 @@
+[Unit]
+Description=API of the phone agent
+
+[Service]
+ExecStart=/usr/bin/node /opt/phone-agent/server/server.mts
+Restart=on-failure
+User=phone-agent
+EnvironmentFile=/etc/phone-agent.env
+Environment=DATA_DIR=/var/lib/phone-agent
+StateDirectory=phone-agent
+StateDirectoryMode=0700
+UMask=0077
+
+# Isolation: can only write its own data
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateUsers=yes
+ProtectProc=invisible
+ProcSubset=pid
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+LockPersonality=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RemoveIPC=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+SystemCallErrorNumber=EPERM
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+MemoryMax=256M
+TasksMax=32
