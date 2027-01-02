@@ -1,5 +1,5 @@
 /* Dashboard – Phone agent. Plain, minimalist. Spacing: 4 / 8 / 16 / 24 / 32 px. */
-:root { --bg:#fafaf8; --ink:#1c1c1a; --muted:#8a8984; --line:#e8e7e3; --track:#eeede9; --accent:#7a5bc0; --bad:#a33a2f; --ok:#2f6b4f; }
+:root { --bg:#ffffff; --ink:#1a1a1a; --muted:#858585; --line:#e8e8e8; --track:#f1f1f1; --accent:#7a5bc0; --bad:#a33a2f; --ok:#2f6b4f; }
 @media (prefers-color-scheme: dark) {
   :root { --bg:#141413; --ink:#efeee9; --muted:#8f8e88; --line:#2a2a27; --track:#262623; --accent:#b29ce6; --bad:#e07a6e; --ok:#7fbfa0; }
 }
@@ -21,8 +21,9 @@ a:hover, button.link:hover { color: var(--ink); }
 #login input:focus { border-color: var(--ink); }
 #login button { font: inherit; background: var(--ink); color: var(--bg); border: 0; padding: 8px 16px; border-radius: 6px; cursor: pointer; }
 
-/* ---- Header: tools on the right ---- */
-header { display:flex; justify-content:flex-end; align-items:center; gap: 16px; }
+/* ---- Header: logo on the left, tools on the right ---- */
+header { display:flex; justify-content:space-between; align-items:center; gap: 16px; }
+.logo { display:block; flex-shrink: 0; border-radius: 7px; } /* 32 px: one screen pixel per pixel of the drawing. White tile in dark mode, like the app icon */
 
 /* ---- Credits: one virtual card per service ---- */
 .credits { display:grid; grid-template-columns: repeat(2, max-content); gap: 24px 40px; font-variant-numeric: tabular-nums; }
@@ -40,7 +41,7 @@ header { display:flex; justify-content:flex-end; align-items:center; gap: 16px; 
 .meter span { position:absolute; inset: 0 auto 0 0; width:0; overflow:hidden; background: #34c759; }
 .meter.warn span { background: #ffcc00; } .meter.bad span { background: #ff3b30; }
 .meter i { position:absolute; top:0; left:0; width: var(--w); height:100%; display:flex; align-items:center; justify-content:center; font: 600 10px/1 system-ui, -apple-system, sans-serif; font-style: normal; color: var(--ink); }
-.meter span i { color: #1c1c1a; }
+.meter span i { color: #1a1a1a; }
 .cred .err { font-size: 11px; }
 .tools { display:flex; align-items:center; gap: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #updated { display:inline-block; max-width: 10em; overflow:hidden; text-overflow:ellipsis; vertical-align: bottom; }
